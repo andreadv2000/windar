@@ -1,0 +1,106 @@
+# Development
+
+Windar has a Python part, which talks to the services and to Windows, and a web interface shown in WebView2.
+
+| Part | Built with |
+|---|---|
+| App (`src/wincal`) | Python 3.13, pywebview (WebView2), pydantic, httpx |
+| Interface (`frontend`) | Svelte 5, TypeScript, Tailwind CSS 4, built to a single HTML file |
+| Installer (`packaging`) | PyInstaller, Inno Setup 6 |
+
+## Set up
+
+You need Windows 11, [uv](https://docs.astral.sh/uv/) and [pnpm](https://pnpm.io/) with Node 22 or later.
+
+```powershell
+uv sync
+pnpm --dir frontend install
+pnpm --dir frontend build
+uv run wincal
+```
+
+The first run creates `%APPDATA%\WinCalendarWidget\config.toml` and opens the main window. Only one Windar
+runs at a time: quit the installed one from its tray icon first. Build the interface before the tests, which
+read the built page.
+
+## Run it while you work
+
+```powershell
+pnpm --dir frontend dev       # UI in the browser with mock data: http://localhost:5173
+uv run wincal --dev --devtools   # desktop window loading the dev server (live reload, devtools)
+uv run wincal --debug            # verbose logs, no devtools
+```
+
+Checks:
+
+```powershell
+uv run ruff check .; uv run ruff format --check .; uv run mypy; uv run pytest
+```
+
+```powershell
+pnpm --dir frontend check; pnpm --dir frontend lint; pnpm --dir frontend test
+```
+
+`uv run pre-commit install` runs the same checks before each commit.
+
+## Build the installer
+
+```powershell
+.\scripts\build.ps1
+```
+
+It builds the UI, bundles `dist\Windar\Windar.exe` with PyInstaller (`packaging\windar.spec`) and, if
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (`winget install JRSoftware.InnoSetup`),
+writes `dist\Windar-Setup-<version>.exe` from `packaging\installer.iss`. `-NoInstaller` stops after the
+exe. The version comes from `src\wincal\__init__.py`.
+
+`packaging\licenses.py` writes `LICENSE.txt` and `THIRD-PARTY-LICENSES.txt` next to the exe from what is
+really in the bundle. The build stops if a library has no license text, contains GPL code or is new to it.
+
+## Layout
+
+```
+src/wincal/
+  app.py              entry point: widget, main window, tray, notifications
+  bridge.py           methods the UI calls (window.pywebview.api)
+  sync.py             merges every account + Todoist, cache fallback, offline queue
+  accounts.py         the calendar accounts; ids of all but the first start with the account's name
+  store.py            templates and the length of tasks
+  cache.py            SQLite snapshot and changes waiting to be sent
+  changes.py          a change made in the app, and how it looks before it is sent
+  history.py          undo and redo
+  settings.py         the Settings page: config.toml, widget and start-up options
+  logs.py             the log file, without codes, keys and addresses
+  i18n.py             Italian for the tray, notifications and jump list
+  models.py           shared data (camelCase on the wire)
+  services/           calendar logic on Google's event format (google_calendar.py), spoken by Google,
+                      Outlook (microsoft.py) and iCloud (icloud.py) through event_api.py; OAuth,
+                      repetition rules, Todoist, photo reading (Claude), keyring, .ics files, HTTP
+  desktop/            desktop pinning, main window, single instance, tray, toasts, autostart, jump list, shortcut, taskbar, window frame
+frontend/src/
+  App.svelte          widget: layout, scroll sync, window shape reporting
+  MainApp.svelte      main window: sidebar, toolbar, views, popovers
+  lib/components/     widget parts; app/ holds the main window's (TimeGrid, MonthView, YearView…)
+  lib/calendarView.ts view ranges, the time-grid layout and search
+  app.css             every color, as a light and a dark one
+  contrast.css        Windows' contrast themes
+  lib/i18n/           t("English text") and its Italian; dates in the order chosen
+  lib/theme.svelte.ts puts the chosen theme and accent on the page
+  lib/prefs.svelte.ts the settings, as every view reads them
+  lib/drag.ts         where dragged items land
+  lib/pythonSource.ts bridge client; lib/mockSource.ts browser mock data
+packaging/            PyInstaller spec, Inno Setup script, licenses; scripts/build.ps1 runs them
+```
+
+## Windows notes
+
+- The window is see-through: the page background is transparent and the DWM frame is extended over the
+  whole window (`DwmExtendFrameIntoClientArea`). WebView2 draws with DirectComposition, so a window
+  region or a color key would not hide anything. A window region on the cards the UI reports still makes
+  clicks between and around them reach the desktop.
+- The widget is *owned* by the desktop window (Progman), which keeps it visible with Win+D. It is sent
+  back to the bottom of the z-order whenever it loses focus, and pinned again when Explorer restarts.
+- DPI awareness is per thread: every thread that sizes or shapes the window calls
+  `make_thread_dpi_aware()` first.
+
+The look of the first version is described in [DESIGN.md](DESIGN.md).
