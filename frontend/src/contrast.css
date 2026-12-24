@@ -1,0 +1,113 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: they replace what each component says */
+/* Windows' contrast themes: the browser replaces most colors with the few the user chose and drops
+   shadows, so what was told by a background or a shadow gets a line or the highlight color. */
+@media (forced-colors: active) {
+  /* Twice, to come before Windows' accent color. */
+  :root:root {
+    --color-red: Highlight;
+    --color-blue: Highlight;
+    --color-muted: CanvasText;
+    --color-dim: CanvasText;
+    --color-card-top: Canvas;
+    --color-card-bottom: Canvas;
+    --color-agenda: Canvas;
+    --text: CanvasText;
+    --text-soft: CanvasText;
+    --text-dim: CanvasText;
+    --muted: CanvasText;
+    --faint: CanvasText;
+    --off-text: GrayText;
+    --red-text: CanvasText;
+    --green-text: CanvasText;
+    --blue-text: CanvasText;
+    --error: CanvasText;
+    --error-text: CanvasText;
+    --error-bg: Canvas;
+    --main: Canvas;
+    --sidebar: Canvas;
+    --panel: Canvas;
+    --card: Canvas;
+    --menu: Canvas;
+    --tile: Canvas;
+    --field: Canvas;
+    --today-col: Canvas;
+    --raised: Canvas;
+    --raised-2: Canvas;
+    --raised-3: Canvas;
+    --track: Canvas;
+    --thumb: Canvas;
+    --off: CanvasText;
+    --sheet: Canvas;
+    --sheet-card: Canvas;
+    --sheet-2: Canvas;
+    --sheet-3: Canvas;
+    --line: CanvasText;
+    --edge: CanvasText;
+    --edge-2: CanvasText;
+    --card-edge: CanvasText;
+    --accent: Highlight;
+    --blue: Highlight;
+    --now: CanvasText;
+    --day-mark: Highlight;
+    --mark: CanvasText;
+    --low: CanvasText;
+    --medium: CanvasText;
+    --high: CanvasText;
+    --on-accent: HighlightText;
+  }
+  button,
+  [role="dialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="switch"] *,
+  .card,
+  .toast {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  button:hover {
+    outline: 2px solid Highlight;
+  }
+  button:disabled {
+    outline-color: GrayText;
+    color: GrayText;
+  }
+  :focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 0 !important;
+  }
+  [aria-pressed="true"],
+  [aria-selected="true"],
+  [aria-checked="true"],
+  [aria-current]:not([aria-current="false"]),
+  :is(.is-today, .today) .num,
+  .num.is-today,
+  .day.is-today {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) * {
+    color: inherit !important;
+  }
+  /* The colors of calendars say which one it is: dots keep them, events have them at their side. */
+  .dot,
+  .swatch,
+  .tint {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+  }
+  .block,
+  .bar[style*="--c"] {
+    forced-color-adjust: none;
+    border-left: 5px solid var(--c) !important;
+    background: Canvas !important;
+    color: CanvasText;
+  }
+  :is(.block, .bar) * {
+    color: inherit !important;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: CanvasText content-box;
+  }
+}

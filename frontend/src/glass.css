@@ -1,0 +1,156 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: they replace what each component says */
+/* Events and tasks as plates of tinted glass, in the main window's views. `--c` is the calendar's color.
+   Behind a plate there is a glow (.glow): the plate blurs it, with the hour lines and the time of now. */
+:root {
+  --glass-light: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.4)); /* the upper edge */
+  --glass-rim: light-dark(rgb(30 34 60 / 0.13), rgb(255 255 255 / 0.13));
+  --glass-drop: light-dark(rgb(40 46 80 / 0.13), rgb(0 0 0 / 0.32));
+  --glass-plain: light-dark(#8b90a0, #c9ccd6); /* tasks: no calendar, no color */
+  --glass-alert: light-dark(#d3301f, #ff5a4d);
+}
+.glass {
+  /* Any calendar's color, dark or pale, leaves the text on it readable. */
+  --g: light-dark(oklch(from var(--c) max(l, 0.74) c h), oklch(from var(--c) min(l, 0.66) c h));
+  --t1: 46%;
+  --t2: 24%;
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--g) var(--t1), transparent),
+    color-mix(in srgb, var(--g) var(--t2), transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--glass-light),
+    inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, var(--glass-rim));
+}
+.glass:hover {
+  --t1: 58%;
+  --t2: 38%;
+}
+/* Over: the glass without its light. */
+.glass.past,
+.glass.done {
+  --t1: 10%;
+  --t2: 5%;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--glass-rim);
+}
+/* An invitation without a yes: only its outline. */
+.glass.tentative {
+  --t1: 7%;
+  --t2: 0%;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 75%, var(--glass-rim));
+}
+.glass.plain {
+  --c: var(--glass-plain);
+  --t1: 34%;
+  --t2: 20%;
+}
+.glass.plain.high:not(.done) {
+  --c: var(--glass-alert);
+  --t1: 28%;
+  --t2: 16%;
+}
+.glass.plain.done {
+  --t1: 9%;
+  --t2: 4%;
+}
+.glass.plain:not(.done):hover {
+  --t1: 46%;
+  --t2: 32%;
+}
+
+/* The time, in a capsule of the calendar's color; while the event is on it fills up (--done). */
+.capsule {
+  --ink: oklch(from var(--c) clamp(0, (0.62 - l) * 1000, 1) 0 0); /* black on pale colors, white on dark */
+  --rest: color-mix(in srgb, var(--c) 45%, oklch(from var(--c) clamp(0, (l - 0.62) * 1000, 1) 0 0));
+  flex-shrink: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--c) var(--done, 100%), var(--rest) var(--done, 100%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4);
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.past, .tentative) > .capsule {
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+.past > .capsule {
+  padding: 0 4px;
+  font-weight: 400;
+}
+.tentative:not(.past) > .capsule {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 75%, var(--glass-rim));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c) 45%, transparent) var(--done, 0%),
+    transparent var(--done, 0%)
+  );
+}
+
+.glow {
+  position: absolute;
+  z-index: 0;
+  background: radial-gradient(closest-side, var(--c), transparent);
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* The box to tick a task. */
+.tickbox {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: none;
+}
+.high > .tickbox {
+  border-color: var(--glass-alert);
+}
+.done > .tickbox {
+  border-color: #23874b;
+  background: #23874b;
+}
+.done > .tickbox::after {
+  content: "";
+  width: 7px;
+  height: 3px;
+  margin-top: -2px;
+  border: solid #ffffff;
+  border-width: 0 0 2px 2px;
+  rotate: -45deg;
+}
+
+/* Windows' "Transparency effects" are off. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: color-mix(in srgb, var(--g) var(--t2), var(--main));
+    backdrop-filter: none !important;
+  }
+  .glow {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .glass {
+    backdrop-filter: none !important;
+    box-shadow: none;
+  }
+  .capsule {
+    background: none !important;
+  }
+  .glow {
+    display: none;
+  }
+}

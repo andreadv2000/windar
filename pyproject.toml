@@ -1,0 +1,74 @@
+[project]
+name = "wincal"
+version = "0.1.0"
+description = "Windar: desktop calendar widget for Windows: Google Calendar events and Todoist tasks"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Andrea Di Vincenzo" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=2.24.0",
+    "google-auth>=2.63.6",
+    "google-auth-oauthlib>=1.5.0",
+    "httpx>=0.29.0",
+    "icalendar>=7.3.3",
+    "keyring>=25.7.0",
+    "pillow>=13.0.0",
+    "platformdirs>=4.15.1",
+    "pydantic>=2.14.4",
+    "pystray>=0.19.5",
+    "python-dateutil>=2.9",
+    "pywebview>=6.2.1",
+    "pywin32>=312",
+    "recurring-ical-events>=3.10.3",
+    "tzdata>=2026.6",
+    "windows-toasts>=1.4.0",
+]
+
+[project.scripts]
+wincal = "wincal.app:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pyinstaller>=6.17",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "respx>=0.23.1",
+    "ruff>=0.17.7",
+    "types-python-dateutil>=2.9.0.20261218",
+    "types-pywin32>=312.0.0.20261202",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "ANN", "S", "PTH", "DTZ", "BLE", "TRY", "PL"]
+ignore = ["TRY003", "PLR0913", "N818"]  # N818: AuthRequired reads better than AuthRequiredError
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "ANN", "PLR2004", "DTZ001"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["PyInstaller.*", "pystray.*", "google_auth_oauthlib.*", "System.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"

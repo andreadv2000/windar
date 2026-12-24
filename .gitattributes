@@ -1,0 +1,4 @@
+# The same line ends everywhere: the format checks compare them.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.ico binary

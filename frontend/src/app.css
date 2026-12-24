@@ -1,0 +1,180 @@
+@import "tailwindcss";
+@import "./contrast.css";
+
+@theme {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Light", "Segoe UI", system-ui, sans-serif;
+  --color-red: light-dark(#d3201a, #ff2a2a);
+  --color-blue: light-dark(#1f6fd6, #3d8ef5);
+  --color-muted: light-dark(#63636b, #8e8e93);
+  --color-dim: light-dark(#77777f, #5c5c60);
+  --color-card-top: light-dark(#ffffff, #222222);
+  --color-card-bottom: light-dark(#f4f4f6, #191919);
+  --color-agenda: light-dark(#fafafb, #1f1f1f);
+}
+
+:root {
+  --widget-width: 492px; /* 480 px cards + 2 × 6 px padding */
+  /* Every color of Windar is `light-dark(light, dark)`. "System" follows Windows, as the page's
+     prefers-color-scheme does; the other two are set by lib/theme.svelte.ts. */
+  color-scheme: light dark;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+
+  /* Text, from the strongest to the weakest. */
+  --text: light-dark(#1b1b1d, #ffffff);
+  --text-soft: light-dark(#3c3c43, #d6d6d6);
+  --text-dim: light-dark(#5a5a62, #b0b0b0);
+  --muted: light-dark(#606068, #9a9aa0);
+  --faint: light-dark(#66666e, #8a8a8a);
+  --off-text: light-dark(#73737b, #6e6e73);
+  --red-text: light-dark(#c4261a, #ff6b5e);
+  --green-text: light-dark(#1b6e3a, #7ee2a0);
+  --blue-text: light-dark(#1a5fb8, #5b9ff8);
+  --error: light-dark(#b3261e, #ff8a8a);
+  --error-text: light-dark(#8c1d13, #ffb4b4);
+  --error-bg: light-dark(#fde4e1, #3a1c1c);
+
+  /* What things lie on. */
+  --main: light-dark(#f7f7f8, #1c1c1c);
+  --sidebar: light-dark(#eeeef1, #1e1e1e);
+  --panel: light-dark(#f1f1f4, #212121);
+  --card: light-dark(#ffffff, #262626);
+  --menu: light-dark(#ffffff, #2a2a2a);
+  --tile: light-dark(#e9e9ee, #242424);
+  --field: light-dark(#ffffff, #1c1c1c);
+  --today-col: light-dark(#e6effd, #1f2633);
+
+  /* Controls: at rest, under the pointer, pressed or on top of those. */
+  --raised: light-dark(#e6e6ea, #2a2a2a);
+  --raised-2: light-dark(#dddde3, #3a3a3a);
+  --raised-3: light-dark(#d0d0d7, #484848);
+  --track: light-dark(#e6e6eb, #1c1c1c);
+  --thumb: light-dark(#ffffff, #4a4a4a);
+  --off: light-dark(#8e8e96, #4f4f4f);
+
+  /* The form for new items, which is a little cooler. */
+  --sheet: light-dark(#f2f2f5, #1c1c1e);
+  --sheet-card: light-dark(#ffffff, #2c2c2e);
+  --sheet-2: light-dark(#e5e5ea, #3a3a3c);
+  --sheet-3: light-dark(#d6d6dc, #48484a);
+
+  /* Lines. */
+  --line: light-dark(#e1e1e6, #2b2b2b);
+  --edge: light-dark(#dcdce2, #363636);
+  --edge-2: light-dark(#c2c2ca, #4a4a4a);
+  --card-edge: light-dark(#e0e0e5, #262626);
+
+  --accent: light-dark(#c9281c, #f53d2f);
+  --on-accent: #ffffff; /* text on --accent or --blue */
+  --blue: light-dark(#1a64c4, #3d8ef5);
+  --now: light-dark(#e0281e, #ff3b30);
+  /* Follow --accent and --blue when Windows' color replaces them (below). */
+  --mark: var(--color-red); /* today's name, the widget's buttons */
+  --soft: light-dark(#fbdcd8, #4a1c19); /* a quiet button or tag in the accent color */
+  --soft-hover: light-dark(#f7c9c3, #5c211d);
+  --soft-edge: light-dark(#f0b4ad, #6b2420);
+  --soft-text: var(--red-text);
+  --glow: rgb(255 59 48 / 0.18);
+  --day-mark: #2f74dc; /* today, in the small calendar */
+  /* Priorities of tasks. */
+  --low: light-dark(#2563d9, #4180ff);
+  --medium: light-dark(#965000, #ff9f0a);
+  --high: light-dark(#c4261a, #ff453a);
+}
+:root[data-accent="windows"] {
+  --accent: light-dark(var(--windows-light), var(--windows-dark));
+  --blue: var(--accent);
+  --color-blue: var(--accent);
+  --blue-text: var(--accent);
+  --on-accent: light-dark(#ffffff, #000000);
+  --today-col: color-mix(in srgb, var(--accent) 11%, var(--main));
+  --mark: var(--accent);
+  --soft: color-mix(in srgb, var(--accent) 16%, var(--main));
+  --soft-hover: color-mix(in srgb, var(--accent) 26%, var(--main));
+  --soft-edge: color-mix(in srgb, var(--accent) 40%, var(--main));
+  --soft-text: var(--accent);
+  --glow: color-mix(in srgb, var(--accent) 18%, transparent);
+  --day-mark: var(--accent);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+/* A change of theme fades the whole window. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent; /* the desktop window is transparent */
+  user-select: none;
+}
+
+/* Browser development only: a dark wallpaper behind the widget. */
+html.dev body {
+  background: radial-gradient(circle at 30% 20%, #3b2a5a, #121018 70%);
+}
+
+/* One scrollbar everywhere, the main window's: thin, dark grey, no track. A component can still hide
+   its own (the time picker's list). Drawn with ::-webkit-scrollbar (WebView2 is Chromium) because
+   Chromium does not clip a scrollbar to the rounded corners of its own box: a rounded box that scrolls
+   gives its ::-webkit-scrollbar-track a margin as tall as its corners. Setting scrollbar-width or
+   scrollbar-color would turn these rules off. */
+:root {
+  --scrollbar: 10px;
+}
+::-webkit-scrollbar {
+  width: var(--scrollbar);
+  height: var(--scrollbar);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background: light-dark(#c0c0c8, #3a3a3a) content-box;
+}
+
+button {
+  cursor: default;
+  font: inherit;
+  color: inherit;
+}
+
+/* The main window's title bar: Windows moves the window by it, and does the rest (double click, right
+   click). What lies on it, or over it, is not part of it. */
+.titlebar {
+  app-region: drag;
+}
+.titlebar button,
+[role="dialog"],
+[role="menu"],
+.backdrop,
+.toast,
+.scrim {
+  app-region: no-drag;
+}
+
+.card {
+  border-radius: 28px;
+  background: linear-gradient(180deg, var(--color-card-top), var(--color-card-bottom));
+  border: 1px solid light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.06));
+  box-shadow: 0 2px 6px light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.35)); /* fits the 6 px window padding */
+  overflow: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 1px;
+}
