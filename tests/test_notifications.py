@@ -1,3 +1,6 @@
+import subprocess
+import sys
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -210,3 +213,93 @@ def test_settings_change_the_alert_and_the_clock(tmp_path: Path) -> None:
     service.configure(default_alert=30, hour24=True)
     assert [n.minutes_before for n in service.check()] == [30]
     assert "M" not in shown[0].when  # no AM or PM
+
+
+def failing_service(
+    path: Path, clock: Callable[[], datetime], failures: int, tried: list[str]
+) -> NotificationService:
+    """Its first `failures` toasts are refused by Windows."""
+
+    def show(notice: Notice) -> None:
+        tried.append(notice.kind)
+        if len(tried) <= failures:
+            raise OSError("Windows refused")
+
+    return NotificationService(
+        snapshot=lambda: snapshot([gym(reminders=[])]),
+        projects=dict,
+        show=show,
+        sent=SentLog(path),
+        clock=clock,
+    )
+
+
+def test_a_failed_notification_is_tried_again_then_not_repeated(tmp_path: Path) -> None:
+    tried: list[str] = []
+    service = failing_service(tmp_path / "sent.json", lambda: START, 1, tried)
+    for _ in range(4):
+        service.check()
+    assert tried == ["start", "start"]
+
+
+def test_a_notification_that_keeps_failing_is_given_up(tmp_path: Path) -> None:
+    tried: list[str] = []
+    service = failing_service(tmp_path / "sent.json", lambda: START, 99, tried)
+    for _ in range(6):
+        service.check()
+    assert len(tried) == NotificationService.MAX_TRIES
+
+
+def test_a_failed_notification_is_not_tried_again_once_too_late(tmp_path: Path) -> None:
+    tried: list[str] = []
+    now = [START]
+    service = failing_service(tmp_path / "sent.json", lambda: now[0], 99, tried)
+    service.check()
+    now[0] = START + timedelta(hours=1)  # the event is over
+    service.check()
+    assert tried == ["start"]
+
+
+SHOW_FROM_ANOTHER_THREAD = """
+import threading
+from datetime import datetime
+from pathlib import Path
+
+import pythoncom  # as in the app: importing it makes this thread a single-threaded apartment
+
+from wincal.desktop import toasts
+from wincal.notifications import Notice
+
+# An unregistered id: Windows accepts the toast but shows nothing, and Windar's registration is untouched.
+toasts.APP_ID = "Windar.Tests"
+toasts.register_hkey = lambda *args, **kwargs: None
+toaster = toasts.Toaster(Path("none.ico"), on_open=print, on_complete=print)
+now = datetime.now().astimezone()
+notice = Notice(kind="start", key="k", at=now, title="Gym", when="9:00", day=now.date())
+failed = []
+
+
+def show():
+    try:
+        toaster.show(notice)
+    except OSError as error:
+        failed.append(error)
+
+
+thread = threading.Thread(target=show)
+thread.start()
+thread.join()
+raise SystemExit(str(failed[0]) if failed else 0)
+"""
+
+
+def test_toasts_can_be_shown_from_the_service_thread() -> None:
+    """The toaster is made on the main thread and used on the service's. Own process: COM state lasts."""
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", SHOW_FROM_ANOTHER_THREAD],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr

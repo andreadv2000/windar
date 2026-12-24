@@ -204,6 +204,8 @@ class NotificationService:
     """Checks every CHECK_EVERY seconds which notices are due and shows them. Runs on its own thread."""
 
     CHECK_EVERY = 20.0
+    MAX_TRIES = 3
+    """How often a notice that Windows refuses is tried, one check apart, while it is not too late."""
 
     def __init__(
         self,
@@ -223,6 +225,8 @@ class NotificationService:
         self._clock = clock
         self._hour24 = hour24
         self._default_alert = default_alert
+        self._failed: dict[str, int] = {}
+        """Notices to try again, with the tries so far. Not kept over a restart."""
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="wincal-notifications", daemon=True)
 
@@ -251,16 +255,21 @@ class NotificationService:
             return []
         now = self._clock()
         found = notices(snapshot, default_alert=self._default_alert, hour24=self._hour24)
-        due = due_now(found, now, self._sent.keys())
+        due = due_now(found, now, self._sent.keys() - self._failed.keys())
         if any(n.kind == "task" for n in due):
             names = self._project_names()
             due = [replace(n, detail=names.get(n.detail or "")) if n.kind == "task" else n for n in due]
         for notice in due:
-            self._sent.add(notice.key, now)  # first: a failing toast is not retried every 20 s
+            self._sent.add(notice.key, now)  # first: if this fails, the toast would come back every 20 s
+            tries = self._failed.pop(notice.key, 0) + 1
             try:
                 self._show(notice)
             except Exception:
-                log.exception("Could not show notification %s", notice.key)
+                log.exception(
+                    "Could not show notification %s (try %d of %d)", notice.key, tries, self.MAX_TRIES
+                )
+                if tries < self.MAX_TRIES:
+                    self._failed[notice.key] = tries
         return due
 
     def _project_names(self) -> dict[str, str]:
