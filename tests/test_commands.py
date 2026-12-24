@@ -1,10 +1,15 @@
+import queue
+import re
 from pathlib import Path
 
 import pytest
+import win32api
+import win32con
 
 from wincal.app import _parse_args
+from wincal.config import GLOBAL_SHORTCUTS
 from wincal.desktop import hotkey
-from wincal.desktop.commands import Command, Mailbox, from_arguments
+from wincal.desktop.commands import Command, Mailbox, from_arguments, named
 
 
 def asked(*argv: str) -> Command:
@@ -61,9 +66,33 @@ def test_keys_needed_for_typing_are_no_shortcut(text: str) -> None:
 def test_a_taken_shortcut_is_refused_and_freed_ones_come_back() -> None:
     """Real registrations in Windows, of keys nobody uses."""
     keys = "Ctrl+Alt+Shift+Win+F23"
-    first, second = hotkey.Hotkey(lambda: None), hotkey.Hotkey(lambda: None)
-    assert first.set(keys)
-    assert not second.set(keys)
-    assert first.set("")
-    assert second.set(keys)
-    assert second.set("")
+    first, second = hotkey.Hotkeys(lambda _name: None), hotkey.Hotkeys(lambda _name: None)
+    assert first.set({"open": keys}) == []
+    assert second.set({"today": "Ctrl+Alt+Shift+Win+F22", "open": keys}) == ["open"]
+    assert first.set({}) == []
+    assert second.set({"open": keys}) == []
+    assert first.set({"today": "Ctrl+Alt+Shift+Win+F22"}) == []  # the second one let it go
+    assert first.set({}) == second.set({}) == []
+
+
+def test_each_shortcut_runs_its_own_command() -> None:
+    pressed: queue.Queue[str] = queue.Queue()
+    keys = hotkey.Hotkeys(pressed.put)
+    assert keys.set({"new-task": "Ctrl+Alt+Shift+Win+F21", "today": "Ctrl+Alt+Shift+Win+F20"}) == []
+    for number in (2, 1, 9):  # as Windows sends them, without pressing any key
+        win32api.PostThreadMessage(keys._thread.native_id, win32con.WM_HOTKEY, number, 0)
+    assert [pressed.get(timeout=5), pressed.get(timeout=5)] == ["today", "new-task"]
+    assert keys.set({}) == []
+    assert pressed.empty()
+
+
+def test_every_global_shortcut_has_a_command() -> None:
+    assert [named(name).action for name in GLOBAL_SHORTCUTS] == list(GLOBAL_SHORTCUTS)
+    with pytest.raises(ValueError, match="Unknown command"):
+        named("format")
+
+
+def test_the_page_knows_the_same_global_shortcuts() -> None:
+    code = Path("frontend/src/lib/shortcut.ts").read_text(encoding="utf-8")
+    listed = re.findall(r'id: "([a-z-]+)", label: "[^"]+", keys: "([^"]+)"', code)
+    assert {name: keys for name, keys in listed if not name.startswith("app-")} == GLOBAL_SHORTCUTS

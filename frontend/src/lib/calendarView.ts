@@ -41,16 +41,6 @@ export const VIEW_LABELS: Record<ViewMode, string> = {
   year: "Year",
   agenda: "Agenda",
 };
-/** The key of each view. */
-export const VIEW_KEYS: Record<ViewMode, string> = {
-  day: "D",
-  three: "3",
-  workweek: "5",
-  week: "W",
-  month: "M",
-  year: "Y",
-  agenda: "A",
-};
 
 export function isExtra(mode: ViewMode): mode is ExtraMode {
   return (EXTRA_MODES as readonly ViewMode[]).includes(mode);

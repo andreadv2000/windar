@@ -152,3 +152,76 @@ def test_bridge_opens_only_known_folders(tmp_path: Path, setup: Setup) -> None:
     with pytest.raises(ValueError, match="Unknown folder"):
         api.open_folder("C:/Windows")
     assert opened == ["logs"]
+
+
+class FakeHotkeys:
+    def __init__(self, taken: set[str]) -> None:
+        self.taken = taken
+        self.active: dict[str, str] = {}
+
+    def set(self, shortcuts: dict[str, str]) -> list[str]:
+        self.active = {name: keys for name, keys in shortcuts.items() if keys not in self.taken}
+        return [name for name in shortcuts if name not in self.active]
+
+
+def shortcuts_setup(folder: Path, taken: set[str]) -> tuple[SettingsService, FakeHotkeys, Path]:
+    path, hotkeys = folder / "config.toml", FakeHotkeys(taken)
+    config = load_config(path)
+    hotkeys.set(config.global_shortcuts())
+    return SettingsService(path, config, use_shortcuts=hotkeys.set), hotkeys, path
+
+
+def test_shortcuts_are_turned_on_and_off_and_changed(tmp_path: Path) -> None:
+    service, hotkeys, path = shortcuts_setup(tmp_path, set())
+    assert hotkeys.active == {"new-event": "Ctrl+Alt+N"}
+    service.change({"shortcuts": {"new-task": "Ctrl+Alt+K", "app-week": "Shift+W"}})
+    service.change({"shortcutsOff": ["new-event", "app-print"]})
+    assert hotkeys.active == {
+        "new-task": "Ctrl+Alt+K",
+        "open": "Ctrl+Alt+W",
+        "today": "Ctrl+Alt+G",
+        "search": "Ctrl+Alt+F",
+    }
+    after_restart = load_config(path)
+    assert after_restart.shortcuts == {"new-task": "Ctrl+Alt+K", "app-week": "Shift+W"}
+    assert after_restart.global_shortcuts() == hotkeys.active
+
+
+def test_keys_of_another_program_are_refused(tmp_path: Path) -> None:
+    service, hotkeys, path = shortcuts_setup(tmp_path, {"Ctrl+Alt+K"})
+    before = path.read_bytes()
+    with pytest.raises(ServiceError, match=r"Ctrl\+Alt\+K is already used by another program"):
+        service.change({"shortcuts": {"new-event": "Ctrl+Alt+K"}})
+    assert path.read_bytes() == before
+    assert hotkeys.active == {"new-event": "Ctrl+Alt+N"}
+
+
+def test_a_shortcut_taken_since_the_start_does_not_stop_the_others(tmp_path: Path) -> None:
+    service, hotkeys, _ = shortcuts_setup(tmp_path, {"Ctrl+Alt+N"})
+    service.change({"shortcutsOff": ["open", "today", "search"]})
+    assert hotkeys.active == {"new-task": "Ctrl+Alt+T"}
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"shortcuts": {"new-event": "N"}},
+        {"shortcuts": {"new-event": "Shift+N"}},
+        {"shortcuts": {"app-week": "Enter"}},
+        {"shortcuts": {"format": "Ctrl+Alt+K"}},
+        {"shortcutsOff": ["format"]},
+    ],
+)
+def test_wrong_shortcuts_are_refused(setup: Setup, bad: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="not valid"):
+        setup.service.change(bad)
+
+
+def test_the_shortcut_of_older_files_is_kept(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text('new_event_shortcut = "Ctrl+Alt+E"\n', encoding="utf-8")
+    assert load_config(path).global_shortcuts() == {"new-event": "Ctrl+Alt+E"}
+    SettingsService(path, load_config(path)).change({"shortcuts": {}})
+    assert load_config(path).global_shortcuts() == {"new-event": "Ctrl+Alt+N"}
+    path.write_text('new_event_shortcut = ""\n', encoding="utf-8")
+    assert load_config(path).global_shortcuts() == {}

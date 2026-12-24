@@ -1,5 +1,5 @@
 """What Windar can be asked to do when it is started: from the taskbar's jump list, by opening an .ics file,
-or with its global shortcut."""
+or with its global shortcuts."""
 
 import argparse
 import json
@@ -12,7 +12,7 @@ from typing import Literal, get_args
 
 log = logging.getLogger(__name__)
 
-Action = Literal["open", "new-event", "new-task", "today", "import"]
+Action = Literal["open", "new-event", "new-task", "today", "search", "import"]
 FLAGS: tuple[Action, ...] = ("new-event", "new-task", "today")
 """Each is also a command-line option."""
 
@@ -36,6 +36,14 @@ def from_arguments(args: argparse.Namespace) -> Command:
         # Absolute: the Windar that opens it runs in another folder.
         return Command("import", str(Path(args.file).absolute()))
     return Command(args.action or "open")
+
+
+def named(name: str) -> Command:
+    """The command of a global shortcut."""
+    for action in get_args(Action):
+        if action == name:
+            return Command(action)
+    raise ValueError(f"Unknown command {name!r}")
 
 
 class Mailbox:

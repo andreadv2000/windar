@@ -37,7 +37,7 @@ from .desktop import (
     toasts,
     winapi,
 )
-from .desktop.hotkey import Hotkey
+from .desktop.hotkey import Hotkeys
 from .desktop.instance import SingleInstance
 from .desktop.mainwindow import MainWindow
 from .desktop.popups import PopupHandle, Popups
@@ -435,7 +435,7 @@ def _make_settings(config: AppConfig, sync: SyncService, holder: dict[str, Any])
         on_config=use_config,
         on_change=settings_changed,
         on_theme=theme_chosen,
-        use_shortcut=lambda keys: holder["hotkey"].set(keys) if holder.get("hotkey") else True,
+        use_shortcuts=lambda keys: holder["hotkeys"].set(keys) if holder.get("hotkeys") else [],
     )
 
 
@@ -518,16 +518,18 @@ def _make_tray(
     )
 
 
-def _use_shortcut(hotkey: Hotkey, keys: str, tray: Tray) -> None:
+def _use_shortcuts(hotkeys: Hotkeys, shortcuts: dict[str, str], tray: Tray) -> None:
     """At start-up: say so when another program has the keys, or they would just not work."""
-    if keys and not hotkey.set(keys):
-        log.warning("The shortcut %s is taken", keys)
+    taken = hotkeys.set(shortcuts)
+    if taken:
+        keys = ", ".join(shortcuts[name] for name in taken)
+        log.warning("Shortcuts taken: %s", keys)
         message = "{keys} is already used by another program. Choose other keys in Windar's Settings."
         tray.notify("Windar", i18n.tr(message, keys=keys))
 
 
 def _run_command(command: commands.Command, holder: dict[str, Any]) -> None:
-    """From the jump list, an opened file or a second start: the main window does it."""
+    """From the jump list, a global shortcut, an opened file or a second start: the main window does it."""
     if command.action == "import" and command.path:
         holder["file"] = Path(command.path)
     if command.action == "open":
@@ -636,11 +638,11 @@ def _run(
         icon.icon_image(light), desktop, main_window, settings, refresh=refresh_all, quit_app=quit_app
     )
     tray.start()
-    hotkey = holder["hotkey"] = Hotkey(lambda: main_window.run("new-event"))
+    hotkeys = holder["hotkeys"] = Hotkeys(lambda name: _run_command(commands.named(name), holder))
 
     def opened() -> None:
         """Once the windows are there."""
-        _use_shortcut(hotkey, config.new_event_shortcut, tray)
+        _use_shortcuts(hotkeys, config.global_shortcuts(), tray)
         if not args.background:
             _run_command(commands.from_arguments(args), holder)
 

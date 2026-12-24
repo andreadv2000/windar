@@ -429,8 +429,10 @@ export interface Settings {
   timeFormat: "system" | "12h" | "24h";
   /** The order of day, month and year. */
   dateFormat: "system" | "dmy" | "mdy" | "ymd";
-  /** Works in every program: "Ctrl+Alt+N"; empty = none. */
-  newEventShortcut: string;
+  /** The keys of the shortcuts that do not have their usual ones: { "new-event": "Ctrl+Alt+E" }. */
+  shortcuts: Record<string, string>;
+  /** The shortcuts that are off. */
+  shortcutsOff: string[];
   /** What the main window shows when Windar starts. */
   openingView: "day" | "three" | "workweek" | "week" | "month" | "year" | "agenda";
   /** The number of each week beside the Month view. */
@@ -483,8 +485,8 @@ export interface CalendarFile {
   skipped: number;
 }
 
-/** What the tray icon, the jump list, the shortcut or a file asks of the main window. */
-export type AppCommand = "new-event" | "new-task" | "today" | "import";
+/** What the tray icon, the jump list, a global shortcut or a file asks of the main window. */
+export type AppCommand = "new-event" | "new-task" | "today" | "search" | "import";
 
 /** A form the widget opens in the main window; a new task without a day has no date. */
 export type AppForm =

@@ -2,12 +2,13 @@
 
 import json
 import logging
+import re
 import tomllib
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .models import MAX_ALERT_MINUTES
 
@@ -64,8 +65,10 @@ time_format = "system"
 # Short dates: "system" (as in Windows), "dmy" (31/12/2026), "mdy" (12/31/2026) or "ymd" (2026-12-31).
 date_format = "system"
 
-# Keys that make a new event from any program, for example "Ctrl+Alt+N". Empty = none.
-new_event_shortcut = "Ctrl+Alt+N"
+# Keyboard shortcuts with other keys than the usual ones, for example { new-event = "Ctrl+Alt+E" }, and the
+# ones that are off. Settings lists them all.
+shortcuts = {}
+shortcuts_off = ["new-task", "open", "today", "search"]
 
 # What the main window shows when Windar starts: "day", "three" (3 days), "workweek" (Monday to Friday),
 # "week", "month", "year" or "agenda".
@@ -92,6 +95,42 @@ height = 860
 
 SHORTCUT = r"((Ctrl|Alt|Shift|Win)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space)"
 """Keys as text: "Ctrl+Alt+N"."""
+
+GLOBAL_SHORTCUTS = {
+    "new-event": "Ctrl+Alt+N",
+    "new-task": "Ctrl+Alt+T",
+    "open": "Ctrl+Alt+W",
+    "today": "Ctrl+Alt+G",
+    "search": "Ctrl+Alt+F",
+}
+"""The commands with keys that work in any program, and their usual keys. The page has the same list, and that
+of the shortcuts of its own window ("app-..."), in frontend/src/lib/shortcut.ts."""
+
+SHORTCUTS_OFF = ["new-task", "open", "today", "search"]
+"""Until they are turned on: a global shortcut takes its keys away from every other program."""
+
+_WINDOW_SHORTCUT = r"((Ctrl|Alt|Shift|Win)\+)*([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space)"
+"""Inside Windar's window a letter alone is enough."""
+
+
+def _known_shortcut(name: str) -> str:
+    if name not in GLOBAL_SHORTCUTS and not re.fullmatch(r"app-[a-z-]{1,30}", name):
+        raise ValueError(f"unknown shortcut {name!r}")
+    return name
+
+
+def _usable_keys(shortcuts: dict[str, str]) -> dict[str, str]:
+    for name, keys in shortcuts.items():
+        if not re.fullmatch(SHORTCUT if name in GLOBAL_SHORTCUTS else _WINDOW_SHORTCUT, keys):
+            raise ValueError(f"not a shortcut: {keys!r}")
+        if name in GLOBAL_SHORTCUTS and set(keys.split("+")[:-1]) == {"Shift"}:
+            raise ValueError("a shortcut for any program needs Ctrl, Alt or Win")
+    return shortcuts
+
+
+ShortcutName = Annotated[str, AfterValidator(_known_shortcut)]
+ShortcutKeys = Annotated[dict[ShortcutName, str], AfterValidator(_usable_keys)]
+"""Only the shortcuts whose keys were changed."""
 
 
 def _known_zone(value: str) -> str:
@@ -122,7 +161,8 @@ class AppConfig(BaseModel):
     week_start: WeekStartChoice = "system"
     time_format: TimeFormat = "system"
     date_format: DateFormat = "system"
-    new_event_shortcut: str = Field(default="Ctrl+Alt+N", pattern=rf"^({SHORTCUT})?$")
+    shortcuts: ShortcutKeys = Field(default_factory=dict)
+    shortcuts_off: list[ShortcutName] = Field(default_factory=lambda: list(SHORTCUTS_OFF))
     opening_view: OpeningView = "week"
     week_numbers: bool = True
     second_time_zone: OptionalZone = ""
@@ -130,6 +170,27 @@ class AppConfig(BaseModel):
     default_calendar: str = ""
     width: int = Field(default=492, ge=360, le=1200)
     height: int = Field(default=860, ge=400, le=2400)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_old_shortcut(cls, data: Any) -> Any:  # noqa: ANN401 (whatever the file holds)
+        """Files from before `shortcuts` have only the keys of a new event, empty when it was off."""
+        if not isinstance(data, dict) or "new_event_shortcut" not in data:
+            return data
+        if "shortcuts" in data or "shortcuts_off" in data:
+            return data
+        keys = data["new_event_shortcut"]
+        if keys:
+            return {**data, "shortcuts": {"new-event": keys}}
+        return {**data, "shortcuts_off": ["new-event", *SHORTCUTS_OFF]}
+
+    def global_shortcuts(self) -> dict[str, str]:
+        """The keys that Windows should watch for, by command."""
+        return {
+            name: self.shortcuts.get(name, usual)
+            for name, usual in GLOBAL_SHORTCUTS.items()
+            if name not in self.shortcuts_off
+        }
 
 
 def load_config(path: Path) -> AppConfig:

@@ -1,4 +1,4 @@
-"""One global shortcut: keys that work in any program."""
+"""Global shortcuts: keys that work in any program."""
 
 import ctypes
 import logging
@@ -22,7 +22,6 @@ _MODIFIERS = {
 }
 _MOD_NOREPEAT = 0x4000
 _CHANGE = win32con.WM_APP + 1
-_ID = 1
 _ANSWER_TIMEOUT_S = 5
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -47,29 +46,32 @@ def parse(shortcut: str) -> tuple[int, int]:
     return modifiers, code
 
 
-class Hotkey:
-    """Windows ties a hotkey to the thread that asked for it: this one waits for the keys."""
+class Hotkeys:
+    """Windows ties a hotkey to the thread that asked for it: this one waits for the keys of all of them."""
 
-    def __init__(self, on_press: Callable[[], None]) -> None:
+    def __init__(self, on_press: Callable[[str], None]) -> None:
+        """`on_press`: gets the name of the shortcut."""
         self._on_press = on_press
         self._ready = threading.Event()
-        self._answers: queue.Queue[bool] = queue.Queue()
-        self._wanted: tuple[int, int] | None = None
+        self._answers: queue.Queue[list[str]] = queue.Queue()
+        self._wanted: dict[str, tuple[int, int]] = {}
+        self._active: dict[int, str] = {}
+        """Names by the id Windows knows them by; only the thread uses it."""
         self._lock = threading.Lock()
-        self._thread = threading.Thread(target=self._run, name="windar-hotkey", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="windar-hotkeys", daemon=True)
         self._thread.start()
         self._ready.wait(_ANSWER_TIMEOUT_S)
 
-    def set(self, shortcut: str) -> bool:
-        """Use these keys from now on ("" = none). False when another program has them."""
+    def set(self, shortcuts: dict[str, str]) -> list[str]:
+        """Use these keys, by name, and no others from now on. The names whose keys are taken."""
         with self._lock:
-            self._wanted = parse(shortcut) if shortcut else None
+            self._wanted = {name: parse(keys) for name, keys in shortcuts.items()}
             _user32.PostThreadMessageW(self._thread.native_id, _CHANGE, 0, 0)
             try:
                 return self._answers.get(timeout=_ANSWER_TIMEOUT_S)
             except queue.Empty:
                 log.exception("The shortcut thread does not answer")
-                return False
+                return list(shortcuts)
 
     def _run(self) -> None:
         message = wintypes.MSG()
@@ -78,13 +80,21 @@ class Hotkey:
         while _user32.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
             if message.message == win32con.WM_HOTKEY:
                 try:
-                    self._on_press()
+                    if name := self._active.get(message.wParam):
+                        self._on_press(name)
                 except Exception:
                     log.exception("Shortcut failed")
             elif message.message == _CHANGE:
-                _user32.UnregisterHotKey(None, _ID)
-                wanted = self._wanted
-                self._answers.put(
-                    wanted is None
-                    or bool(_user32.RegisterHotKey(None, _ID, wanted[0] | _MOD_NOREPEAT, wanted[1]))
-                )
+                self._answers.put(self._register(self._wanted))
+
+    def _register(self, wanted: dict[str, tuple[int, int]]) -> list[str]:
+        for number in self._active:
+            _user32.UnregisterHotKey(None, number)
+        self._active = {}
+        taken = []
+        for number, (name, (modifiers, code)) in enumerate(wanted.items(), start=1):
+            if _user32.RegisterHotKey(None, number, modifiers | _MOD_NOREPEAT, code):
+                self._active[number] = name
+            else:
+                taken.append(name)
+        return taken

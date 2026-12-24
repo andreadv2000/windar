@@ -50,6 +50,7 @@ import { type Editing, movedEvent, taskInput } from "./lib/eventDraft";
 import { count, errorText, t } from "./lib/i18n";
 import { listenToSettings, prefs } from "./lib/prefs.svelte";
 import { guideOf } from "./lib/serviceGuides";
+import { keysOf, keysText, recorder, type WindowShortcut, windowShortcut } from "./lib/shortcut";
 import type {
   CalendarEvent,
   CalendarFile,
@@ -325,7 +326,7 @@ $effect(() => {
   });
 });
 
-/** Asked for by the tray icon, the jump list, the shortcut, the widget or an .ics file. */
+/** Asked for by the tray icon, the jump list, a global shortcut, the widget or an .ics file. */
 async function run({ action, day, undated, id }: CommandDetail): Promise<void> {
   if (action === "import") {
     try {
@@ -336,9 +337,14 @@ async function run({ action, day, undated, id }: CommandDetail): Promise<void> {
     }
     return;
   }
+  if (recorder.take && action !== "edit-task") {
+    recorder.take(keysOf(action)); // pressed to choose keys in Settings, not to be used
+    return;
+  }
   if (editItem || question || newItem) return; // what is being written stays
   goTo({ name: "calendar" });
   if (action === "today") app.goToday();
+  else if (action === "search") focusSearch();
   else if (action === "edit-task") {
     await app.load(); // the window may only just have been made
     const task = app.findTask(id ?? "");
@@ -402,6 +408,15 @@ function onsearchkey(e: KeyboardEvent): void {
 function onsearchblur(to: Element | null): void {
   if (to?.closest("[data-search-results]")) return;
   searchOpen = false;
+}
+
+/** The search field is back only once the calendar is. */
+function focusSearch(): void {
+  if (page.name !== "calendar") goTo({ name: "calendar" });
+  tick().then(() => {
+    searchInput?.focus();
+    searchInput?.select();
+  });
 }
 
 function openSearch(): void {
@@ -514,7 +529,7 @@ function itemMenu(e: MouseEvent, item: GridItem, at: GridPoint | null = null): v
   }
   items.push(
     { label: t("Copy"), keys: "Ctrl+C", apart: true, action: () => copy(item) },
-    { label: t("Duplicate"), keys: "Ctrl+D", action: () => app.copyTo(item) },
+    { label: t("Duplicate"), keys: keysText("app-duplicate"), action: () => app.copyTo(item) },
   );
   if (at)
     items.push({ label: t("Paste here"), keys: "Ctrl+V", disabled: !app.clipboard, action: () => paste(at) });
@@ -556,18 +571,16 @@ function step(way: "undo" | "redo"): void {
   app.step(way);
 }
 
-/** Ctrl+Z, Ctrl+C... Returns whether the key was one of them. */
+/** The ones that never change: Ctrl+Z, Ctrl+C... Returns whether the key was one of them. */
 function onshortcut(e: KeyboardEvent): boolean {
   const key = e.key.toLowerCase();
   const item = current(selected);
-  if (e.repeat && (key === "v" || key === "d")) return true; // held down: one copy is enough
+  if (e.repeat && key === "v") return true; // held down: one copy is enough
   if (key === "z") step(e.shiftKey ? "redo" : "undo");
   else if (key === "y") step("redo");
   else if (page.name !== "calendar") return false;
-  else if (key === "p") print();
   else if (key === "v" && app.clipboard) paste(hovered);
   else if (key === "c" && item && !window.getSelection()?.toString()) copy(item);
-  else if (key === "d" && item) app.copyTo(item);
   else return false;
   return true;
 }
@@ -576,6 +589,21 @@ function onshortcut(e: KeyboardEvent): boolean {
 function focusedDay(target: HTMLElement): Date | null {
   const key = target.closest<HTMLElement>("[data-nav-day]")?.dataset.navDay;
   return key ? parse(key, "yyyy-MM-dd", new Date()) : null;
+}
+
+function useShortcut(id: WindowShortcut, e: KeyboardEvent, target: HTMLElement): void {
+  const item = current(selected);
+  if (id === "app-new" || id === "app-new-task")
+    newItem = { day: focusedDay(target) ?? app.cursor, task: id === "app-new-task" };
+  else if (id === "app-today") app.goToday();
+  else if (id === "app-search") focusSearch();
+  else if (id === "app-settings") goTo({ name: "settings" });
+  else if (id === "app-duplicate" || id === "app-print" || id === "app-refresh") {
+    if (e.repeat) return; // held down: once is enough
+    if (id === "app-print") print();
+    else if (id === "app-refresh") app.load(true);
+    else if (item) app.copyTo(item);
+  } else app.setMode(id.slice("app-".length) as ViewMode);
 }
 
 function onkeydown(e: KeyboardEvent): void {
@@ -590,14 +618,10 @@ function onkeydown(e: KeyboardEvent): void {
     goBack();
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+  const shortcut = windowShortcut(e);
+  if (shortcut === "app-search") {
     e.preventDefault();
-    if (page.name !== "calendar") goTo({ name: "calendar" });
-    // The search field is back only once the calendar is.
-    tick().then(() => {
-      searchInput?.focus();
-      searchInput?.select();
-    });
+    focusSearch();
     return;
   }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && onshortcut(e)) {
@@ -611,25 +635,22 @@ function onkeydown(e: KeyboardEvent): void {
     return;
   }
   if (e.key === "Escape" && !open) selected = null;
-  // The other keys move the calendar: they do nothing while it is out of sight.
-  if (e.ctrlKey || e.metaKey || e.altKey || page.name !== "calendar" || menuOpen) return;
+  // The other keys are for the calendar: they do nothing while it is out of sight.
+  if (page.name !== "calendar" || (menuOpen && shortcut !== "app-print")) return;
+  if (shortcut) {
+    e.preventDefault();
+    useShortcut(shortcut, e, target);
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const keys: Record<string, () => void> = {
     ArrowLeft: () => (app.cursor = stepCursor(app.mode, app.cursor, -1)),
     ArrowRight: () => (app.cursor = stepCursor(app.mode, app.cursor, 1)),
     // Into the grid: from there the arrows go through days and events.
     ArrowDown: () => (focusDay = dayKey(app.cursor)),
     ArrowUp: () => (focusDay = dayKey(app.cursor)),
-    t: () => app.goToday(),
-    d: () => app.setMode("day"),
-    3: () => app.setMode("three"),
-    5: () => app.setMode("workweek"),
-    a: () => app.setMode("agenda"),
-    w: () => app.setMode("week"),
-    m: () => app.setMode("month"),
-    y: () => app.setMode("year"),
-    n: () => (newItem = { day: focusedDay(target) ?? app.cursor }),
   };
-  const action = keys[e.key] ?? keys[e.key.toLowerCase()];
+  const action = keys[e.key];
   if (action) {
     e.preventDefault();
     action();

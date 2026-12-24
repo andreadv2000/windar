@@ -49,7 +49,7 @@ You need 64-bit Windows 11. To remove Windar, use Windows Settings › Apps.
 - **Meetings.** Guests, free time, Google Meet links and a **Join the meeting** button.
 - **Weather.** Choose a city and the main window shows the temperature, the next 7 days and a warning when rain
   or snow is likely as an event starts. It is off until you choose one.
-- **At home in Windows.** Notifications, light and dark themes, snap layouts, a global shortcut and full
+- **At home in Windows.** Notifications, light and dark themes, snap layouts, global shortcuts and full
   keyboard use. In English and Italian.
 
 <table>

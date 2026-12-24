@@ -76,7 +76,7 @@ src/wincal/
   services/           calendar logic on Google's event format (google_calendar.py), spoken by Google,
                       Outlook (microsoft.py) and iCloud (icloud.py) through event_api.py; OAuth,
                       repetition rules, Todoist, photo reading (Claude), weather (Open-Meteo), keyring, .ics files, HTTP
-  desktop/            desktop pinning, main window, single instance, tray, toasts, autostart, jump list, shortcut, taskbar, window frame
+  desktop/            desktop pinning, main window, single instance, tray, toasts, autostart, jump list, global shortcuts, taskbar, window frame
 frontend/src/
   App.svelte          widget: layout, scroll sync, window shape reporting
   MainApp.svelte      main window: sidebar, toolbar, views, popovers

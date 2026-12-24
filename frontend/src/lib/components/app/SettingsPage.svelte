@@ -11,7 +11,7 @@ import type { Calendar, CalendarEvent, DataSource, Settings } from "../../types"
 import Segmented from "./Segmented.svelte";
 import Select from "./Select.svelte";
 import SettingsPreview from "./SettingsPreview.svelte";
-import ShortcutField from "./ShortcutField.svelte";
+import ShortcutsMenu from "./ShortcutsMenu.svelte";
 import TimeZoneSelect from "./TimeZoneSelect.svelte";
 
 /** "Settings", in place of the calendar. Every change is saved and used at once. */
@@ -150,13 +150,6 @@ function openFolder(name: "settings" | "logs"): void {
     onpick={(timeFormat) => change({ timeFormat })}
   />
 {/snippet}
-{#snippet shortcut()}
-  <ShortcutField
-    label={t("New event from anywhere")}
-    value={prefs.newEventShortcut}
-    onchange={(newEventShortcut) => change({ newEventShortcut })}
-  />
-{/snippet}
 {#snippet view()}
   <Select
     label={t("Opening view")}
@@ -274,7 +267,7 @@ function openFolder(name: "settings" | "logs"): void {
       <section aria-labelledby="s-app">
         <h2 id="s-app">App</h2>
         {@render row(t("Start with Windows"), t("Opens the widget when you sign in"), startup)}
-        {@render row(t("New event from anywhere"), t("Also while you use other programs"), shortcut)}
+        <ShortcutsMenu {source} {onOff} />
         {@render row(t("Refresh every"), t("Changes you make are sent at once"), refresh)}
         {@render row(t("Files"), t("For troubleshooting"), files)}
       </section>

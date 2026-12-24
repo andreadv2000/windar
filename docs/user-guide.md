@@ -117,18 +117,41 @@ from Windows Settings › Apps, your cache and sign-ins are kept for a later rei
 
 ## Keyboard shortcuts
 
+**Settings** › **App** › **Keyboard shortcuts** turns each shortcut on or off and changes its keys: click
+them, then press the new ones. A shortcut that is off remembers its keys.
+
+These work in any program. All but the first are off until you turn them on, because Windows takes the keys
+away from the other programs:
+
+| Keys | What they do |
+|---|---|
+| `Ctrl+Alt+N` | New event |
+| `Ctrl+Alt+T` | New task |
+| `Ctrl+Alt+W` | Open Windar |
+| `Ctrl+Alt+G` | Go to today |
+| `Ctrl+Alt+F` | Search |
+
+These work in the main window:
+
 | Keys | What they do |
 |---|---|
 | `D` `W` `M` `Y` | Day, Week, Month, Year |
 | `3` `5` `A` | 3 days, Work week, Agenda |
-| `←` `→` · `T` | Move back and forward · go to today |
-| `N` | New event or task |
-| `Ctrl+Alt+N` | New event from any program (can be changed in Settings) |
+| `T` | Go to today |
+| `N` · `Shift+N` | New event or task · new task |
 | `Ctrl+F` | Search |
-| `Ctrl+Z` · `Ctrl+Y` | Undo · redo |
-| `Ctrl+C` · `Ctrl+V` · `Ctrl+D` | Copy · paste · duplicate |
-| `Del` | Delete |
+| `Ctrl+D` | Duplicate |
 | `Ctrl+P` | Print |
+| `R` · `S` | Refresh now · open Settings |
+
+And these always stay the same:
+
+| Keys | What they do |
+|---|---|
+| `←` `→` | Move back and forward |
+| `Ctrl+Z` · `Ctrl+Y` | Undo · redo |
+| `Ctrl+C` · `Ctrl+V` | Copy · paste |
+| `Del` | Delete |
 | `↓`, then arrows · `Enter` · `Space` | Enter the calendar and move · open · complete a task |
 | `Esc` | Cancel or close |
 
@@ -151,7 +174,8 @@ hand, restart Windar.
 | `week_start` ✓ | `"system"` | As in Windows, or `"monday"`, `"sunday"`, `"saturday"` |
 | `time_format` ✓ | `"system"` | As in Windows, or `"12h"`, `"24h"` |
 | `date_format` ✓ | `"system"` | As in Windows, or `"dmy"`, `"mdy"`, `"ymd"` |
-| `new_event_shortcut` ✓ | `"Ctrl+Alt+N"` | Starts a new event from any program; empty = off |
+| `shortcuts` ✓ | `{}` | Shortcuts with other keys than the usual ones, e.g. `{ new-event = "Ctrl+Alt+E" }`. It replaces `new_event_shortcut`, which is read only until a shortcut is changed in Settings |
+| `shortcuts_off` ✓ | `["new-task", "open", "today", "search"]` | The shortcuts that are off |
 | `opening_view` ✓ | `"week"` | What the main window opens with: `"day"`, `"three"`, `"workweek"`, `"week"`, `"month"`, `"year"`, `"agenda"` |
 | `week_numbers` ✓ | `true` | The number of each week beside the Month view |
 | `second_time_zone` ✓ | `""` | A second time zone beside the hours, e.g. `"America/New_York"`; empty = none |

@@ -17,13 +17,15 @@ from pydantic import ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_camel
 
 from .config import (
-    SHORTCUT,
+    SHORTCUTS_OFF,
     Accent,
     AppConfig,
     DateFormat,
     LanguageChoice,
     OpeningView,
     OptionalZone,
+    ShortcutKeys,
+    ShortcutName,
     Theme,
     TimeFormat,
     TopBar,
@@ -37,6 +39,7 @@ from .services.errors import ServiceError
 log = logging.getLogger(__name__)
 
 MAX_CALENDAR_ID = 1024
+MAX_SHORTCUTS = 100
 
 
 class Settings(WireModel):
@@ -49,7 +52,8 @@ class Settings(WireModel):
     week_start: WeekStartChoice
     time_format: TimeFormat
     date_format: DateFormat
-    new_event_shortcut: str
+    shortcuts: dict[str, str]
+    shortcuts_off: list[str]
     opening_view: OpeningView
     week_numbers: bool
     second_time_zone: str
@@ -76,7 +80,10 @@ class SettingsChange(WireModel):
     week_start: WeekStartChoice = "system"
     time_format: TimeFormat = "system"
     date_format: DateFormat = "system"
-    new_event_shortcut: str = Field(default="", pattern=rf"^({SHORTCUT})?$")
+    shortcuts: ShortcutKeys = Field(default_factory=dict, max_length=MAX_SHORTCUTS)
+    shortcuts_off: list[ShortcutName] = Field(
+        default_factory=lambda: list(SHORTCUTS_OFF), max_length=MAX_SHORTCUTS
+    )
     opening_view: OpeningView = "week"
     week_numbers: bool = True
     second_time_zone: OptionalZone = ""
@@ -97,7 +104,8 @@ IN_FILE = {
     "week_start",
     "time_format",
     "date_format",
-    "new_event_shortcut",
+    "shortcuts",
+    "shortcuts_off",
     "opening_view",
     "week_numbers",
     "second_time_zone",
@@ -119,6 +127,14 @@ class Widget(Protocol):
     def set_edge_hide(self, enabled: bool) -> None: ...
 
 
+def _toml(value: object) -> str:
+    """JSON writes the same as TOML for these types, except tables."""
+    if isinstance(value, dict):
+        inside = ", ".join(f"{json.dumps(key)} = {_toml(item)}" for key, item in value.items())
+        return f"{{ {inside} }}" if inside else "{}"
+    return json.dumps(value, ensure_ascii=False)
+
+
 def write_config(path: Path, values: dict[str, Any]) -> None:
     """Set top-level keys of a TOML file, leaving everything else in it as it is."""
     try:
@@ -127,7 +143,7 @@ def write_config(path: Path, values: dict[str, Any]) -> None:
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
         raise ServiceError(f"config.toml has a mistake, so nothing was saved: {exc}") from exc
     for key, value in values.items():
-        line = f"{key} = {json.dumps(value, ensure_ascii=False)}\n"  # the same as TOML for these types
+        line = f"{key} = {_toml(value)}\n"
         pattern = re.compile(rf"^[ \t]*{re.escape(key)}[ \t]*=.*\n?", re.MULTILINE)
         found = pattern.search(text)
         start, end = found.span() if found else (len(text), len(text))
@@ -154,12 +170,12 @@ class SettingsService:
         on_config: Callable[[AppConfig], None] = lambda _config: None,
         on_change: Callable[[dict[str, Any]], None] = lambda _settings: None,
         on_theme: Callable[[dict[str, Any]], None] = lambda _settings: None,
-        use_shortcut: Callable[[str], bool] = lambda _keys: True,
+        use_shortcuts: Callable[[dict[str, str]], list[str]] = lambda _shortcuts: [],
     ) -> None:
         """`widget`: its window, None until it is made. `on_config`: uses the new config.toml values.
         `on_change`: tells every window. `on_theme`: before it, when the user (not Windows) chose a theme.
-        `use_shortcut`: False when another program has the keys."""
-        self._use_shortcut = use_shortcut
+        `use_shortcuts`: watches for these keys, by command; which commands have keys of another program."""
+        self._use_shortcuts = use_shortcuts
         self._path = path
         self._config = config
         self._widget = widget
@@ -205,11 +221,12 @@ class SettingsService:
             self._on_change(self.current())
 
     def _apply(self, values: dict[str, Any]) -> None:
-        shortcut = values.get("new_event_shortcut")
-        if shortcut is not None and not self._use_shortcut(shortcut):
-            self._use_shortcut(self._config.new_event_shortcut)
-            raise ServiceError(f"{shortcut} is already used by another program")
         in_file = {key: value for key, value in values.items() if key in IN_FILE}
+        if "shortcuts" in in_file or "shortcuts_off" in in_file:
+            # Both, so that the key of older files does not count any more.
+            in_file.setdefault("shortcuts", self._config.shortcuts)
+            in_file.setdefault("shortcuts_off", self._config.shortcuts_off)
+            self._change_shortcuts(self._config.model_copy(update=in_file).global_shortcuts())
         if in_file:
             write_config(self._path, in_file)
             # Only what was asked for: other edits of the file still wait for a restart.
@@ -222,3 +239,13 @@ class SettingsService:
             widget.set_edge_hide(values["edge_hide"])
         if "autostart" in values:
             autostart.set_enabled(values["autostart"])
+
+    def _change_shortcuts(self, wanted: dict[str, str]) -> None:
+        before = self._config.global_shortcuts()
+        if wanted == before:
+            return
+        # One that was taken already does not stand in the way of changing the others.
+        taken = [name for name in self._use_shortcuts(wanted) if wanted[name] != before.get(name)]
+        if taken:
+            self._use_shortcuts(before)
+            raise ServiceError(f"{wanted[taken[0]]} is already used by another program")

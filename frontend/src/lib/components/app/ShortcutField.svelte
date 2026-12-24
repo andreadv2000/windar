@@ -1,15 +1,19 @@
 <script lang="ts">
 import { t } from "../../i18n";
-import { readKeys } from "../../shortcut";
+import { readKeys, recorder } from "../../shortcut";
 
-/** A shortcut, changed by pressing the new one. Empty = none. */
+/** The keys of a shortcut, changed by pressing the new ones. */
 interface Props {
   label: string;
   value: string;
+  /** Off: the keys are only remembered. */
+  on: boolean;
+  /** For Windar's window only: one letter is enough. */
+  inWindow: boolean;
   onchange: (keys: string) => void;
 }
 
-let { label, value, onchange }: Props = $props();
+let { label, value, on, inWindow, onchange }: Props = $props();
 
 let listening = $state(false);
 /** Held down so far. */
@@ -17,9 +21,20 @@ let held = $state("");
 
 const shown = $derived((listening ? held : value).split("+").filter(Boolean));
 
+$effect(() => {
+  if (!listening) return;
+  recorder.take = take;
+  return () => (recorder.take = null);
+});
+
 function start(): void {
   listening = true;
   held = "";
+}
+
+function take(keys: string): void {
+  listening = false;
+  if (keys !== value || !on) onchange(keys);
 }
 
 function onkeydown(e: KeyboardEvent): void {
@@ -31,44 +46,27 @@ function onkeydown(e: KeyboardEvent): void {
     listening = false;
     return;
   }
-  const { keys, complete } = readKeys(e);
+  const { keys, complete } = readKeys(e, inWindow);
   held = keys;
-  if (!complete) return;
-  listening = false;
-  if (keys !== value) onchange(keys);
+  if (complete) take(keys);
 }
 </script>
 
-<div class="shortcut">
-  <button
-    class="keys"
-    class:listening
-    aria-label="{label}: {value || t("Off")}"
-    aria-pressed={listening}
-    onclick={() => (listening ? (listening = false) : start())}
-    onblur={() => (listening = false)}
-    {onkeydown}
-    onkeyup={(e) => listening && (held = readKeys(e).keys)}
-  >
-    {#each shown as key (key)}<kbd>{t(key)}</kbd>{:else}{listening ? t("Press the keys…") : t("Off")}{/each}
-  </button>
-  {#if value && !listening}
-    <button class="off" aria-label={t("Turn off")} title={t("Turn off")} onclick={() => onchange("")}>
-      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6M9 3 3 9" /></svg>
-    </button>
-  {/if}
-</div>
+<button
+  class="keys"
+  class:listening
+  class:off={!on && !listening}
+  aria-label="{label}: {value.split("+").map((key) => t(key)).join("+")}"
+  aria-pressed={listening}
+  onclick={() => (listening ? (listening = false) : start())}
+  onblur={() => (listening = false)}
+  {onkeydown}
+  onkeyup={(e) => listening && (held = readKeys(e, inWindow).keys)}
+>
+  {#each shown as key (key)}<kbd>{t(key)}</kbd>{:else}{t("Press the keys…")}{/each}
+</button>
 
 <style>
-  .shortcut {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  button {
-    border: 0;
-    background: none;
-  }
   .keys {
     display: flex;
     align-items: center;
@@ -77,6 +75,7 @@ function onkeydown(e: KeyboardEvent): void {
     min-width: 150px;
     height: 38px;
     padding: 0 12px;
+    border: 0;
     border-radius: 10px;
     background: var(--track);
     color: var(--text-dim);
@@ -96,21 +95,8 @@ function onkeydown(e: KeyboardEvent): void {
     font: inherit;
     font-size: 13px;
   }
-  .off {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-  }
-  .off:hover {
-    background: var(--raised-2);
-  }
-  .off svg {
-    width: 12px;
-    fill: none;
-    stroke: var(--text-dim);
-    stroke-width: 1.6;
-    stroke-linecap: round;
+  .off kbd {
+    color: var(--text-dim);
+    text-decoration: line-through;
   }
 </style>

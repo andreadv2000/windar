@@ -4,12 +4,12 @@ import {
   type ExtraMode,
   isExtra,
   MAIN_MODES,
-  VIEW_KEYS,
   VIEW_LABELS,
   type ViewHeading,
   type ViewMode,
 } from "../../calendarView";
 import { t } from "../../i18n";
+import { keysText, withKeys } from "../../shortcut";
 import { SEARCH_ICON, type TopBarStyle, topBarLayout } from "../../topBar";
 import type { WindowAction } from "../../types";
 import type { Sky } from "../../weather";
@@ -156,7 +156,7 @@ function clear(): void {
     <button
       class="today"
       class:away={!heading.current}
-      title={heading.current ? t("Already showing today") : t("Back to today (T)")}
+      title={heading.current ? t("Already showing today") : withKeys(t("Back to today"), "app-today")}
       onclick={ontoday}
     >
       <span class="dot" aria-hidden="true"></span>{t("Today")}
@@ -207,7 +207,7 @@ function clear(): void {
         class:active={mode === m}
         aria-selected={mode === m}
         aria-label={nameOf(m)}
-        title={`${nameOf(m)} (${VIEW_KEYS[m]})`}
+        title={withKeys(nameOf(m), `app-${m}`)}
         inert={widths[i] === 0}
         style:width="{widths[i]}px"
         onclick={() => onmode(m)}
@@ -260,7 +260,7 @@ function clear(): void {
       class:open
       class:active={searchActive}
       style:width="{layout.search}px"
-      title={open ? undefined : t("Search (Ctrl+F)")}
+      title={open ? undefined : withKeys(t("Search"), "app-search")}
       bind:this={searchBox}
       onmouseenter={() => point(true)}
       onmouseleave={() => point(false)}
@@ -295,7 +295,7 @@ function clear(): void {
   <ContextMenu
     {...menu}
     label={t("Other views")}
-    items={EXTRA_MODES.map((m) => ({ label: nameOf(m), keys: VIEW_KEYS[m], action: () => onmode(m) }))}
+    items={EXTRA_MODES.map((m) => ({ label: nameOf(m), keys: keysText(`app-${m}`), action: () => onmode(m) }))}
     onclose={() => (menu = null)}
   />
 {/if}

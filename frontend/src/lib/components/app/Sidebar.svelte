@@ -4,6 +4,7 @@ import type { DayTask } from "../../dates";
 import type { TaskDrag } from "../../drag";
 import type { Colored } from "../../eventColors";
 import { t } from "../../i18n";
+import { withKeys } from "../../shortcut";
 import type { CalendarEvent, DateRange, Task } from "../../types";
 import AgendaPanel from "./AgendaPanel.svelte";
 import Logo from "./Logo.svelte";
@@ -123,7 +124,7 @@ function pickDay(day: Date): void {
     </button>
     <Logo size={30} />
     <span class="name">Windar</span>
-    <button class="new" aria-label={t("New event or task")} title={t("New event or task (N)")} onclick={onnew}>
+    <button class="new" aria-label={t("New event or task")} title={withKeys(t("New event or task"), "app-new")} onclick={onnew}>
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" /></svg>
     </button>
   </div>
