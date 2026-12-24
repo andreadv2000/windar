@@ -130,17 +130,21 @@ class Toaster:
             register_hkey(APP_ID, APP_NAME, icon, activator=_activator())
         except (OSError, ValueError):
             log.warning("Could not register the notification app id", exc_info=True)
-        self._toaster = InteractableWindowsToaster(APP_NAME, APP_ID)
+        self._listener = InteractableWindowsToaster(APP_NAME, APP_ID)
+        """Only receives clicks; see `show` for why it does not show the toasts."""
         try:
             # Also buttons of toasts already in the notification center.
-            self._toaster.on_activated = self._activated
+            self._listener.on_activated = self._activated
         except (OSError, ValueError):
             log.warning("Notification buttons only work while the toast is on screen", exc_info=True)
 
     def show(self, notice: Notice) -> None:
+        """Works from any thread. Windows ties a notifier to the COM apartment of the thread that made it, if
+        that is single-threaded, as the main thread is once pythoncom is imported: so each toast gets its own.
+        """
         toast = build_toast(notice)
         toast.on_activated = self._activated
-        self._toaster.show_toast(toast)
+        InteractableWindowsToaster(APP_NAME, APP_ID).show_toast(toast)
         log.info("Notification shown: %s at %s", notice.kind, notice.at)
 
     def _activated(self, args: ToastActivatedEventArgs) -> None:
