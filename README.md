@@ -15,7 +15,7 @@ Google Calendar, Outlook, iCloud and Todoist together, in a full app and a widge
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078d4)
 ![Status: beta](https://img.shields.io/badge/status-beta-f4b740)
 
-[Install](#install) · [Features](#features) · [Connect your accounts](docs/connect-accounts.md) · [User guide](docs/user-guide.md) · [Italiano](README.it.md)
+[Install](#install) · [Features](#features) · [Connect your accounts](docs/connect-accounts.md) · [User guide](docs/user-guide.md)
 
 </div>
 
@@ -47,6 +47,8 @@ You need 64-bit Windows 11. To remove Windar, use Windows Settings › Apps.
 - **Tasks beside events.** Todoist tasks with times, labels and subtasks: drag them onto a day to plan them.
 - **Works offline.** Changes are kept and sent when the connection is back; undo and redo are there too.
 - **Meetings.** Guests, free time, Google Meet links and a **Join the meeting** button.
+- **Weather.** Choose a city and the main window shows the temperature, the next 7 days and a warning when rain
+  or snow is likely as an event starts. It is off until you choose one.
 - **At home in Windows.** Notifications, light and dark themes, snap layouts, a global shortcut and full
   keyboard use. In English and Italian.
 
@@ -85,8 +87,8 @@ Windar has no server, no account of its own, no ads and no usage tracking. It ta
 
 - **the services you connect**, to read and change your calendars and tasks;
 - **OpenStreetMap**, with the text you typed, only when you search for a place;
-- **Open-Meteo**, only once you choose a city for the weather, with the name you search for, the city's
-  coordinates and your time zone, never your events;
+- **Open-Meteo**, only if you use the weather, with the city name as you type it, the app's language, the
+  city's coordinates and your time zone, never your events;
 - **Anthropic**, with a photo you chose, only if you use the optional photo scan with your own API key.
 
 Sign-ins, passwords and private links are kept in Windows Credential Manager. The Google key file you choose,
@@ -96,7 +98,8 @@ does not encrypt.
 ## Known limits
 
 - The weather comes from [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)),
-  with cities from [GeoNames](https://www.geonames.org/). Open-Meteo's free service is for non-commercial use only: a commercial version of Windar needs a paid plan.
+  with cities from [GeoNames](https://www.geonames.org/). Open-Meteo's free service is for non-commercial use
+  only: a commercial version of Windar needs a paid plan.
 - The installer is not signed and Windar does not update itself yet.
 - Google and Microsoft need a key of your own: there is no one-click sign-in yet.
 - HEIC photos must be saved as JPG before a photo scan.

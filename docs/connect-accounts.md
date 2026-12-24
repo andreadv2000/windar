@@ -49,9 +49,9 @@ same client, set up an *External* project instead:
 ### What Windar asks for
 
 Windar asks only for `calendar.events` (read and create events),
-`calendar.calendarlist.readonly` (list your calendars and their colors) and `drive.file` (upload event
-attachments; it sees only the files it uploads itself). If you connected before attachments existed,
-disconnect and sign in again to grant `drive.file`.
+`calendar.calendarlist.readonly` (list your calendars and their colors), `calendar.freebusy` (see when the
+guests of an event are busy) and `drive.file` (upload event attachments; it sees only the files it uploads
+itself). If you connected before attachments existed, disconnect and sign in again to grant `drive.file`.
 
 ## Outlook.com and Microsoft 365
 
