@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ValidationError
 
+from .config import Language
 from .models import EMAIL, Answer, Event, EventTemplate, NewEvent, NewTask, PickedFile, Scope, Task
 from .services.errors import Conflict, ServiceError
 from .services.google_auth import GoogleAuth
@@ -24,6 +25,7 @@ from .services.ics_file import IcsFile, read_ics, write_ics
 from .services.meetings import is_meeting
 from .services.photo import PhotoReader, preview
 from .services.places import PlaceSearch
+from .services.weather import City, WeatherService
 from .settings import SettingsService
 from .store import TemplateStore
 from .sync import SyncService
@@ -65,6 +67,8 @@ HELP_PAGES = {
     "google_calendar_settings": "https://calendar.google.com/calendar/r/settings",
     "ical_help": "https://support.google.com/calendar/answer/37648",
     "claude_keys": "https://platform.claude.com/settings/keys",
+    "open_meteo": "https://open-meteo.com/",
+    "weather_licence": "https://creativecommons.org/licenses/by/4.0/",
 }
 
 
@@ -99,6 +103,15 @@ def _item_id(value: object) -> str:
     return item_id
 
 
+def _known_zone(value: object) -> str:
+    zone = str(value)
+    try:
+        ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise ValueError("Unknown time zone") from exc
+    return zone
+
+
 def _scope(value: object) -> Scope:
     if value not in get_args(Scope):
         raise ValueError("Unknown scope")
@@ -121,6 +134,7 @@ class Api:
         photos: PhotoReader | None = None,
         ics: IcsService | None = None,
         settings: SettingsService | None = None,
+        weather: WeatherService | None = None,
         open_folder: Callable[[str], None] = lambda _name: None,
         on_change: Callable[[str | None], None] = lambda _day: None,
         resize: Callable[[float, float], None] | None = None,
@@ -149,6 +163,7 @@ class Api:
         self._pick_client_file = pick_client_file
         self._ics = ics
         self._settings = settings
+        self._weather = weather
         self._open_folder = open_folder
         self._on_change = on_change  # tells the widget to reload, optionally showing a day
         self._sync = sync
@@ -277,6 +292,26 @@ class Api:
             return []
         return [p.model_dump(mode="json", by_alias=True) for p in self._places.search(str(query)[:200])]
 
+    def _weather_service(self) -> WeatherService:
+        if self._weather is None:
+            raise ServiceError("The weather is not available")
+        return self._weather
+
+    def weather(self, time_zone: str, retry: bool = False) -> dict[str, Any]:
+        """The chosen city and its forecast, in the days of `time_zone`. `retry`: ask at once."""
+        zone = _known_zone(time_zone)
+        report = self._weather_service().report(zone, retry=bool(retry))
+        return report.model_dump(mode="json", by_alias=True)
+
+    def search_cities(self, query: str, language: str = "en") -> list[dict[str, Any]]:
+        if language not in get_args(Language):
+            raise ValueError("Unknown language")
+        return _dumped(self._weather_service().search_cities(str(query)[:MAX_QUERY], language))
+
+    def set_weather_city(self, city: dict[str, Any] | None) -> None:
+        """One of those found, or None for no weather."""
+        self._weather_service().set_city(None if city is None else _validate(City, city, "city"))
+
     def pick_attachments(self) -> list[dict[str, Any]]:
         """Open the Windows file dialog. The UI gets ids, names and sizes, never paths."""
         picked: list[dict[str, Any]] = []
@@ -326,11 +361,7 @@ class Api:
         path = self._opened_file()
         if path is None:
             return None
-        try:
-            ZoneInfo(str(time_zone))
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError("Unknown time zone") from exc
-        self._ics_file = (uuid.uuid4().hex, read_ics(path, str(time_zone)))
+        self._ics_file = (uuid.uuid4().hex, read_ics(path, _known_zone(time_zone)))
         return {"id": self._ics_file[0], **self._ics_file[1].model_dump(mode="json", by_alias=True)}
 
     def import_events(self, file_id: str, calendar_id: str, chosen: list[int]) -> dict[str, Any]:

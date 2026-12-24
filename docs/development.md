@@ -75,7 +75,7 @@ src/wincal/
   models.py           shared data (camelCase on the wire)
   services/           calendar logic on Google's event format (google_calendar.py), spoken by Google,
                       Outlook (microsoft.py) and iCloud (icloud.py) through event_api.py; OAuth,
-                      repetition rules, Todoist, photo reading (Claude), keyring, .ics files, HTTP
+                      repetition rules, Todoist, photo reading (Claude), weather (Open-Meteo), keyring, .ics files, HTTP
   desktop/            desktop pinning, main window, single instance, tray, toasts, autostart, jump list, shortcut, taskbar, window frame
 frontend/src/
   App.svelte          widget: layout, scroll sync, window shape reporting
@@ -87,6 +87,7 @@ frontend/src/
   lib/i18n/           t("English text") and its Italian; dates in the order chosen
   lib/theme.svelte.ts puts the chosen theme and accent on the page
   lib/prefs.svelte.ts the settings, as every view reads them
+  lib/weather.ts      what the forecast says about each day and its events
   lib/drag.ts         where dragged items land
   lib/pythonSource.ts bridge client; lib/mockSource.ts browser mock data
 packaging/            PyInstaller spec, Inno Setup script, licenses; scripts/build.ps1 runs them

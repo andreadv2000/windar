@@ -77,6 +77,11 @@
   --soft-text: var(--red-text);
   --glow: rgb(255 59 48 / 0.18);
   --day-mark: #2f74dc; /* today, in the small calendar */
+  /* The weather. */
+  --sun: light-dark(#e79a00, #ffc342);
+  --cloud: light-dark(#8b94a5, #b9c0cc);
+  --rain: light-dark(#1f78d8, #5fb0ff);
+  --snow: light-dark(#6f9fd8, #e8f2ff);
   /* Priorities of tasks. */
   --low: light-dark(#2563d9, #4180ff);
   --medium: light-dark(#965000, #ff9f0a);

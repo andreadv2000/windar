@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { SEARCH_ICON, type SearchUse, type TopBarStyle, topBarLayout } from "./topBar";
 
-const sizes = (bar: number) => ({
+const sizes = (bar: number, weather = 0) => ({
   bar,
   nav: 138,
   main: 125,
   badge: 85,
   compact: 140,
   shortest: 95,
+  weather,
   buttons: 138,
 });
 const layout = (chosen: TopBarStyle, use: SearchUse, bar: number) => topBarLayout(chosen, use, sizes(bar));
@@ -71,14 +72,33 @@ describe("topBarLayout", () => {
   it("never needs more than the bar has", () => {
     for (const chosen of ["full", "standard", "narrow"] as const)
       for (const use of ["rest", "peek", "open"] as const)
-        for (let bar = 560; bar <= 2200; bar += 7) {
-          const s = sizes(bar);
+        for (let bar = 560; bar <= 4400; bar += 7) {
+          const s = bar > 2200 ? sizes(bar - 1640, 78) : sizes(bar);
           const l = topBarLayout(chosen, use, s);
           const views = l.segment * (l.oneView ? 1 : 5) + 10;
           // In the narrow style the date is cut with an ellipsis instead.
           const date = l.title && l.style !== "narrow" ? s.main + (l.badge ? s.badge : 0) + 14 : 0;
-          const needed = 18 + s.nav + date + 14 + views + 14 + l.search + 12 + s.buttons;
-          expect(needed, `${chosen} ${use} ${bar}`).toBeLessThanOrEqual(bar);
+          const needed =
+            18 + s.nav + date + 14 + views + 14 + l.search + 12 + s.buttons + (l.weather && l.weather + 12);
+          expect(needed, `${chosen} ${use} ${bar}`).toBeLessThanOrEqual(s.bar);
         }
+  });
+
+  it("folds the weather to its icon for the search and in a narrow window, and drops it before the date", () => {
+    const weather = (use: SearchUse, bar: number) => topBarLayout("full", use, sizes(bar, 78)).weather;
+    expect([weather("rest", 1580), weather("peek", 1580), weather("open", 1580)]).toEqual([
+      78,
+      78,
+      SEARCH_ICON,
+    ]);
+    expect([weather("rest", 760), weather("open", 760)]).toEqual([SEARCH_ICON, SEARCH_ICON]);
+    expect(weather("rest", 640)).toBe(0);
+  });
+
+  it("keeps the full style beside the weather on a maximized 1920 px screen at 125%", () => {
+    const bar = 1920 / 1.25 - 340;
+    const longest = { ...sizes(bar, 78), main: 180 };
+    expect(topBarLayout("full", "rest", longest).style).toBe("full");
+    expect(topBarLayout("full", "open", longest).search).toBeGreaterThanOrEqual(215);
   });
 });

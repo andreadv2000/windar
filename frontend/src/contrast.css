@@ -50,6 +50,10 @@
     --now: CanvasText;
     --day-mark: Highlight;
     --mark: CanvasText;
+    --sun: CanvasText;
+    --cloud: CanvasText;
+    --rain: CanvasText;
+    --snow: CanvasText;
     --low: CanvasText;
     --medium: CanvasText;
     --high: CanvasText;

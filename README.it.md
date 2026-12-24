@@ -47,8 +47,12 @@ accompagna. I collegamenti a Outlook e iCloud sono in beta, provati finora solo 
 ## Privacy
 
 Windar non ha un proprio server, non ha pubblicità e non raccoglie dati sull'uso. Comunica solo con i servizi
-che colleghi, con OpenStreetMap quando cerchi un luogo e con Anthropic se usi la lettura delle foto, che è
-facoltativa.
+che colleghi, con OpenStreetMap quando cerchi un luogo, con Open-Meteo se scegli una città per il meteo
+(riceve il nome che cerchi, le coordinate della città e il fuso orario, mai i tuoi eventi) e con Anthropic se
+usi la lettura delle foto, che è facoltativa.
+
+Il meteo è di [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)),
+con le città di [GeoNames](https://www.geonames.org/), ed è gratuito solo per uso non commerciale.
 
 Accessi, password e link privati restano in Gestione credenziali di Windows. La chiave Google, le
 impostazioni e la copia degli eventi per l'uso senza connessione sono file nella tua cartella utente, che

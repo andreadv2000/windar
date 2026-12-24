@@ -1,6 +1,6 @@
 <script lang="ts">
 import { differenceInMinutes, format, parse, parseISO, startOfDay } from "date-fns";
-import { flushSync, onMount, tick } from "svelte";
+import { flushSync, onMount, tick, untrack } from "svelte";
 import { cubicOut } from "svelte/easing";
 import { prefersReducedMotion } from "svelte/motion";
 import { AppState, type Copied } from "./lib/appState.svelte";
@@ -39,6 +39,7 @@ import SideMenu from "./lib/components/app/SideMenu.svelte";
 import TimeGrid from "./lib/components/app/TimeGrid.svelte";
 import Toast from "./lib/components/app/Toast.svelte";
 import Toolbar from "./lib/components/app/Toolbar.svelte";
+import WeatherPanel from "./lib/components/app/WeatherPanel.svelte";
 import YearView from "./lib/components/app/YearView.svelte";
 import NewItemSheet from "./lib/components/NewItemSheet.svelte";
 import ScopeChoice from "./lib/components/ScopeChoice.svelte";
@@ -60,6 +61,8 @@ import type {
   Task,
   WindowAction,
 } from "./lib/types";
+import { dayWeather, degrees, skyOf, skyText } from "./lib/weather";
+import { WeatherState } from "./lib/weather.svelte";
 import { listenToFrame } from "./lib/windowFrame.svelte";
 
 /**
@@ -75,6 +78,8 @@ let { source, native }: Props = $props();
 
 // svelte-ignore state_referenced_locally
 const app = new AppState(source);
+// svelte-ignore state_referenced_locally
+const weather = new WeatherState(source);
 let now = $state(new Date());
 let maximized = $state(false);
 
@@ -82,6 +87,7 @@ type Open =
   | { kind: "event"; event: CalendarEvent; anchor: HTMLElement }
   | { kind: "task"; task: Task; anchor: HTMLElement }
   | { kind: "day"; day: Date; anchor: HTMLElement }
+  | { kind: "weather"; day: Date; anchor: HTMLElement }
   | null;
 let open = $state<Open>(null);
 let newItem = $state<{
@@ -94,7 +100,7 @@ let newItem = $state<{
 /** The item that Ctrl+C, Ctrl+D and Delete act on: the last one clicked. */
 let selected = $state<{ kind: "event" | "task"; id: string } | null>(null);
 $effect(() => {
-  if (open && open.kind !== "day")
+  if (open?.kind === "event" || open?.kind === "task")
     selected = { kind: open.kind, id: open.kind === "event" ? open.event.id : open.task.id };
 });
 let menu = $state<{ x: number; y: number; label: string; items: MenuItem[] } | null>(null);
@@ -121,6 +127,45 @@ $effect(() => {
   void viewKey;
   hovered = null;
   selected = null;
+  // Nor is the day whose weather is open; the weather of now stays, in the bar.
+  untrack(() => {
+    if (open?.kind === "weather" && open.anchor !== weatherButton) open = null;
+  });
+});
+
+let weatherButton = $state<HTMLButtonElement>();
+/** What the bar says of the weather. */
+const weatherPill = $derived.by(() => {
+  const { report } = weather;
+  if (!report) return null;
+  const on = open?.kind === "weather" && open.anchor === weatherButton;
+  if (!report.city)
+    return { sky: null, text: t("Set city"), label: t("Weather in your city"), old: false, open: on };
+  const { forecast } = report;
+  if (!forecast) return { sky: "cloud" as const, text: "–", label: t("Weather"), old: true, open: on };
+  const { code, isDay, temperature } = forecast;
+  return {
+    sky: skyOf(code, isDay),
+    text: degrees(temperature),
+    label: t`Weather in ${report.city.name}: ${degrees(temperature)}, ${skyText(code)}`,
+    old: report.offline,
+    open: on,
+  };
+});
+
+function toggleWeather(day: Date, anchor: HTMLElement | undefined): void {
+  if (!anchor) return;
+  const again = open?.kind === "weather" && open.anchor === anchor;
+  open = again ? null : { kind: "weather", day, anchor };
+}
+
+/** A day chosen among those of the weather, pointed out for a moment. */
+const PICKED_MS = 2500;
+let picked = $state<Date | null>(null);
+$effect(() => {
+  if (!picked) return;
+  const timer = setTimeout(() => (picked = null), PICKED_MS);
+  return () => clearTimeout(timer);
 });
 /** A question before changing a repeating event, or one with guests. */
 let question = $state.raw<{
@@ -600,6 +645,7 @@ onMount(() => {
   listenToSettings(source);
   listenToFrame(source);
   document.body.classList.add("windar-app");
+  const stopWeather = weather.start();
   const clock = setInterval(() => {
     now = new Date();
     app.tick(now);
@@ -614,6 +660,7 @@ onMount(() => {
   window.__windarMaximized = (value: boolean) => (maximized = value);
   return () => {
     clearInterval(clock);
+    stopWeather();
   };
 });
 </script>
@@ -686,6 +733,9 @@ onMount(() => {
         bind:searchInput
         bind:searchBox
         searchActive={searchOpen}
+        weather={weatherPill}
+        bind:weatherButton
+        onweather={() => toggleWeather(app.today, weatherButton)}
         onsearchfocus={openSearch}
         {onsearchkey}
         {onsearchblur}
@@ -777,6 +827,10 @@ onMount(() => {
               onhover={(at) => (hovered = at)}
               selectedId={selected?.id ?? null}
               onday={(day) => showDay(day)}
+              weatherOf={(day) => dayWeather(weather.report?.forecast, day)}
+              onweather={toggleWeather}
+              weatherDay={open?.kind === "weather" && open.anchor !== weatherButton ? open.day : null}
+              {picked}
             />
           {/key}
         {:else if app.mode === "month"}
@@ -952,6 +1006,34 @@ onMount(() => {
       onopenday={() => showDay(day)}
     />
   </Popover>
+{/if}
+
+{#if open?.kind === "weather" && weather.report}
+  {@const { day, anchor } = open}
+  {#key anchor}
+    <Popover
+      {anchor}
+      label={t("Weather")}
+      place={anchor === weatherButton ? "below" : "center"}
+      width={424}
+      onclose={() => (open = null)}
+    >
+      <WeatherPanel
+        report={weather.report}
+        {day}
+        {now}
+        events={app.events}
+        eventColor={app.eventColor}
+        search={(query) => weather.search(query)}
+        oncity={(city) => weather.setCity(city)}
+        onday={(to) => {
+          showDay(to, dayMode);
+          picked = to;
+        }}
+        onhelp={(topic) => app.openHelp(topic).catch((err: unknown) => (app.error = errorText(err)))}
+      />
+    </Popover>
+  {/key}
 {/if}
 
 {#if showResults && searchBox}

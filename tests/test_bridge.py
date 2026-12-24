@@ -10,6 +10,7 @@ from test_photo import ANSWER, reader, reply
 from test_sync import Env
 from wincal.bridge import HELP_PAGES, Api
 from wincal.services.errors import Conflict
+from wincal.services.weather import WeatherService
 
 
 @pytest.fixture
@@ -112,6 +113,9 @@ def test_only_public_methods_are_exposed(api: tuple[Api, Env]) -> None:
         "create_task",
         "todoist_projects",
         "search_places",
+        "weather",
+        "search_cities",
+        "set_weather_city",
         "pick_attachments",
         "connection_status",
         "choose_google_client_file",
@@ -425,3 +429,16 @@ def test_update_and_delete_from_the_ui(api: tuple[Api, Env]) -> None:
     assert env.todoist.deleted == ["t1"]
     with pytest.raises(ValueError, match="Invalid item"):
         bridge.delete_task("")
+
+
+def test_weather_refuses_what_the_page_should_not_send(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    weather = WeatherService(tmp_path / "weather.json", tmp_path / "forecast.json")
+    bridge = Api(env.sync, env.sync._google_auth, weather=weather)
+    assert bridge.weather("Europe/Vienna") == {"city": None, "forecast": None, "offline": False}
+    with pytest.raises(ValueError, match="Unknown time zone"):
+        bridge.weather("../secrets")
+    with pytest.raises(ValueError, match="Unknown language"):
+        bridge.search_cities("Rome", "xx")
+    with pytest.raises(ValueError, match="not valid"):
+        bridge.set_weather_city({"name": "Nowhere", "latitude": 99, "longitude": 0})

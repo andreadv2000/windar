@@ -52,6 +52,7 @@ from .services.photo import PhotoReader
 from .services.places import PlaceSearch
 from .services.secrets import KeyringStore, SecretStore
 from .services.todoist import TodoistClient
+from .services.weather import WeatherService
 from .settings import SettingsService
 from .store import DurationStore, TemplateStore
 from .sync import SyncService
@@ -560,6 +561,7 @@ def _run(
     _use_icon(light, holder)
     places = PlaceSearch()
     photos = PhotoReader(secrets)
+    weather = WeatherService(paths.config_dir() / "weather.json", paths.data_dir() / "forecast.json")
     templates = TemplateStore(paths.config_dir() / "templates.json")
 
     def changed(day: str | None) -> None:
@@ -576,6 +578,7 @@ def _run(
             google_auth,
             places=places,
             photos=photos,
+            weather=weather,
             ics=ics,
             settings=settings,
             templates=templates,
@@ -647,6 +650,7 @@ def _run(
     finally:
         tray.stop()
         places.close_connection()
+        weather.close_connection()
 
 
 if __name__ == "__main__":

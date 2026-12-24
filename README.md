@@ -85,6 +85,8 @@ Windar has no server, no account of its own, no ads and no usage tracking. It ta
 
 - **the services you connect**, to read and change your calendars and tasks;
 - **OpenStreetMap**, with the text you typed, only when you search for a place;
+- **Open-Meteo**, only once you choose a city for the weather, with the name you search for, the city's
+  coordinates and your time zone, never your events;
 - **Anthropic**, with a photo you chose, only if you use the optional photo scan with your own API key.
 
 Sign-ins, passwords and private links are kept in Windows Credential Manager. The Google key file you choose,
@@ -93,6 +95,8 @@ does not encrypt.
 
 ## Known limits
 
+- The weather comes from [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)),
+  with cities from [GeoNames](https://www.geonames.org/). Open-Meteo's free service is for non-commercial use only: a commercial version of Windar needs a paid plan.
 - The installer is not signed and Windar does not update itself yet.
 - Google and Microsoft need a key of your own: there is no one-click sign-in yet.
 - HEIC photos must be saved as JPG before a photo scan.

@@ -8,8 +8,9 @@ interface Props {
   anchor: HTMLElement;
   width?: number;
   label: string;
-  /** "side": beside the anchor; "above": over it (the sidebar's footer); "below": under it, right-aligned. */
-  place?: "side" | "above" | "below";
+  /** "side": beside the anchor; "above": over it (the sidebar's footer); "below": under it, right-aligned;
+   *  "center": under its middle. */
+  place?: "side" | "above" | "below" | "center";
   onclose: () => void;
   children: Snippet;
 }
@@ -19,14 +20,18 @@ let { anchor, width = 340, label, place = "side", onclose, children }: Props = $
 let card: HTMLElement;
 let left = $state(0);
 let top = $state(0);
+/** Under the anchor there is only this much. */
+let room = $state<number | null>(null);
 
 function position(): void {
   const a = anchor.getBoundingClientRect();
   const h = card.offsetHeight;
   const margin = 10;
-  if (place === "below") {
-    left = Math.max(margin, Math.min(a.right - width, window.innerWidth - width - margin));
+  if (place === "below" || place === "center") {
+    const start = place === "below" ? a.right - width : a.left + a.width / 2 - width / 2;
+    left = Math.max(margin, Math.min(start, window.innerWidth - width - margin));
     top = a.bottom + 4;
+    room = window.innerHeight - top - margin;
     return;
   }
   if (place === "above") {
@@ -69,7 +74,7 @@ onMount(() => {
 
 <svelte:window {onpointerdown} {onkeydown} onresize={position} />
 
-<div class="popover" role="dialog" tabindex="-1" aria-label={label} bind:this={card} style:left="{left}px" style:top="{top}px" style:width="{width}px">
+<div class="popover" role="dialog" tabindex="-1" aria-label={label} bind:this={card} style:left="{left}px" style:top="{top}px" style:width="{width}px" style:max-height={room === null ? null : `${room}px`}>
   {@render children()}
 </div>
 

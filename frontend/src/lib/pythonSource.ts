@@ -1,16 +1,19 @@
 import { format, parse } from "date-fns";
 import { localTimeZone } from "./eventDraft";
+import { language } from "./i18n";
 import type {
   Answer,
   AppForm,
   CalendarEvent,
   CalendarFile,
   CalendarLink,
+  City,
   CommandDetail,
   ConnectionStatus,
   DataSource,
   DateRange,
   EventTemplate,
+  Forecast,
   HelpTopic,
   LinkService,
   NewEventInput,
@@ -29,6 +32,9 @@ import type {
   ShowOptions,
   SourceStatus,
   Task,
+  WeatherDay,
+  WeatherHour,
+  WeatherReport,
   WidgetData,
   WindowAction,
 } from "./types";
@@ -62,6 +68,12 @@ interface RawSnapshot extends Omit<WidgetData, "events" | "tasks" | "undated"> {
   status: RawStatus;
 }
 
+interface RawForecast extends Omit<Forecast, "fetchedAt" | "hours" | "days"> {
+  fetchedAt: string;
+  hours: (Omit<WeatherHour, "time"> & { time: string })[];
+  days: (Omit<WeatherDay, "day" | "sunset"> & { day: string; sunset: string | null })[];
+}
+
 interface PyApi {
   load(start: string, end: string, force: boolean): Promise<RawSnapshot>;
   set_task_completed(taskId: string, completed: boolean): Promise<{ queued: boolean }>;
@@ -84,6 +96,12 @@ interface PyApi {
   todoist_labels(): Promise<string[]>;
   todoist_projects(): Promise<Project[]>;
   search_places(query: string): Promise<Place[]>;
+  weather(
+    timeZone: string,
+    retry: boolean,
+  ): Promise<Omit<WeatherReport, "forecast"> & { forecast: RawForecast | null }>;
+  search_cities(query: string, language: string): Promise<City[]>;
+  set_weather_city(city: City | null): Promise<void>;
   busy_times(
     emails: string[],
     start: string,
@@ -211,6 +229,19 @@ function toTask(raw: RawTask): Task {
   };
 }
 
+function toForecast(raw: RawForecast): Forecast {
+  return {
+    ...raw,
+    fetchedAt: parseWhen(raw.fetchedAt),
+    hours: raw.hours.map((h) => ({ ...h, time: parseWhen(h.time) })),
+    days: raw.days.map((d) => ({
+      ...d,
+      day: parseWhen(d.day),
+      sunset: d.sunset ? parseWhen(d.sunset) : null,
+    })),
+  };
+}
+
 /** pywebview injects the API after the page starts: wait for it. */
 function ready(): Promise<PyApi> {
   return new Promise((resolve) => {
@@ -310,6 +341,19 @@ export class PythonSource implements DataSource {
 
   async searchPlaces(query: string): Promise<Place[]> {
     return call((api) => api.search_places(query));
+  }
+
+  async weather(retry = false): Promise<WeatherReport> {
+    const raw = await call((api) => api.weather(localTimeZone(), retry));
+    return { ...raw, forecast: raw.forecast && toForecast(raw.forecast) };
+  }
+
+  searchCities(query: string): Promise<City[]> {
+    return call((api) => api.search_cities(query, language()));
+  }
+
+  async setWeatherCity(city: City | null): Promise<void> {
+    await call((api) => api.set_weather_city(city));
   }
 
   async busyTimes(emails: string[], range: DateRange): Promise<Record<string, DateRange[] | null>> {

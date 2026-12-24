@@ -12,11 +12,14 @@ import {
 import { t } from "../../i18n";
 import { SEARCH_ICON, type TopBarStyle, topBarLayout } from "../../topBar";
 import type { WindowAction } from "../../types";
+import type { Sky } from "../../weather";
 import ContextMenu from "./ContextMenu.svelte";
+import WeatherIcon from "./WeatherIcon.svelte";
 import WindowButtons from "./WindowButtons.svelte";
 
 /**
- * The main window's title bar: navigation, the date, the view switch, search and the window buttons.
+ * The main window's title bar: navigation, the date, the view switch, the weather, search and the window
+ * buttons.
  * The search is an icon that opens into a field when pointed at or used; the date and the views fold
  * just enough to make room for it.
  */
@@ -35,6 +38,10 @@ interface Props {
   /** The search field and its box, for focusing (Ctrl+F) and anchoring the results under it. */
   searchInput?: HTMLInputElement;
   searchBox?: HTMLElement;
+  /** The weather now; null until it is known. `sky` null: there is no city yet. `old`: the last known. */
+  weather: { sky: Sky | null; text: string; label: string; old: boolean; open: boolean } | null;
+  weatherButton?: HTMLButtonElement;
+  onweather: () => void;
   onsearchfocus: () => void;
   onsearchkey: (e: KeyboardEvent) => void;
   /** Focus left the field, for `to` (null: left the window). */
@@ -55,6 +62,9 @@ let {
   searchActive,
   searchInput = $bindable(),
   searchBox = $bindable(),
+  weather,
+  weatherButton = $bindable(),
+  onweather,
   onsearchfocus,
   onsearchkey,
   onsearchblur,
@@ -83,9 +93,16 @@ let badge = $state(0);
 let compact = $state(0);
 let shortest = $state(0);
 let buttons = $state(0);
+let weatherText = $state(0);
+/** The icon and the room around it and the text. */
+const WEATHER_EDGE = 50;
+const WEATHER_WIDTH = 78;
+const weatherWidth = $derived(weather ? Math.max(WEATHER_WIDTH, weatherText + WEATHER_EDGE) : 0);
 
 const use = $derived(searchActive || query !== "" ? "open" : pointed ? "peek" : "rest");
-const layout = $derived(topBarLayout(topBar, use, { bar, nav, main, badge, compact, shortest, buttons }));
+const layout = $derived(
+  topBarLayout(topBar, use, { bar, nav, main, badge, compact, shortest, weather: weatherWidth, buttons }),
+);
 /** The week without its number; the other views' short dates have nothing to spare. */
 const brief = $derived(mode === "week" || mode === "workweek" ? heading.main : heading.compact);
 const open = $derived(layout.search > SEARCH_ICON);
@@ -218,6 +235,25 @@ function clear(): void {
 
   <div class="right" class:tight={!layout.centered}>
     <div class="drag titlebar"></div>
+    {#if weather}
+      <button
+        class="weather"
+        class:small={layout.weather <= SEARCH_ICON}
+        class:old={weather.old}
+        class:on={weather.open}
+        hidden={layout.weather === 0}
+        style:width="{layout.weather}px"
+        aria-label={weather.label}
+        aria-haspopup="dialog"
+        aria-expanded={weather.open}
+        title={weather.label}
+        bind:this={weatherButton}
+        onclick={onweather}
+      >
+        <WeatherIcon sky={weather.sky} />
+        <span class="degrees" class:words={!weather.sky} bind:offsetWidth={weatherText}>{weather.text}</span>
+      </button>
+    {/if}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (pointing only previews what focus opens) -->
     <label
       class="search"
@@ -566,6 +602,55 @@ function clear(): void {
   .mode.active {
     color: var(--on-accent);
     font-weight: 600;
+  }
+  .weather {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 40px;
+    box-sizing: border-box;
+    padding: 0 0 0 9px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--raised);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .weather[hidden] {
+    display: none;
+  }
+  .ready .weather {
+    transition:
+      width var(--soft),
+      background 160ms ease;
+  }
+  .weather:hover,
+  .weather.on {
+    background: var(--raised-2);
+  }
+  .weather.on {
+    box-shadow: inset 0 0 0 1.5px var(--edge-2);
+  }
+  .degrees {
+    flex: none;
+    font-size: 16px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    transition: opacity 200ms ease;
+  }
+  .degrees.words {
+    font-size: 14px;
+  }
+  .small .degrees {
+    opacity: 0;
+  }
+  .weather.old {
+    color: var(--muted);
+  }
+  .weather.old :global(svg) {
+    filter: grayscale(1);
+    opacity: 0.75;
   }
   .search {
     display: flex;

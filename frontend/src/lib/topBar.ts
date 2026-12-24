@@ -16,6 +16,8 @@ export interface TopBarSizes {
   badge: number;
   compact: number;
   shortest: number;
+  /** The weather beside the search, with its temperature; 0 = there is none. */
+  weather: number;
   /** The window buttons; 0 in the browser. */
   buttons: number;
 }
@@ -25,6 +27,8 @@ export interface TopBarLayout {
   style: TopBarStyle;
   /** Width of the search; `SEARCH_ICON` while it is only its icon. */
   search: number;
+  /** Width of the weather: whole, `SEARCH_ICON` for its icon only, or 0 where not even that fits. */
+  weather: number;
   /** Width of each view's button. */
   segment: number;
   /** The views by their initial. */
@@ -48,13 +52,13 @@ export const GAP = 14;
 const VIEWS_EDGE = 10;
 /** Four views, and the button of the others. */
 export const VIEWS = 5;
-/** Between the search and the window buttons, or the bar's edge. */
+/** Between the weather, the search and the window buttons, or the bar's edge. */
 const END = 12;
 /** Less than this and the placeholder or what is typed no longer fits. */
 const LEAST_PEEK = 215;
 const LEAST_OPEN = 260;
 /** The full style is worth it with this much, the small label having given way. */
-const LEAST_FULL = 270;
+const LEAST_FULL = 220;
 const LEAST_TITLE = 48;
 /** The views' buttons in the smallest windows. */
 const LEAST_SEGMENT = 34;
@@ -71,22 +75,31 @@ const viewsWidth = (segment: number, count = VIEWS) => segment * count + VIEWS_E
 
 export function topBarLayout(chosen: TopBarStyle, use: SearchUse, sizes: TopBarSizes): TopBarLayout {
   const { nav, main, badge, compact, shortest } = sizes;
+  let { weather } = sizes;
   // What the date, the views and the search have to share.
   const space = sizes.bar - PADDING - END - sizes.buttons;
   /** What is left for the search. */
   const room = (title: number, views: number, navigation = nav) =>
-    space - navigation - (title ? title + GAP : 0) - views - 2 * GAP;
+    space - navigation - (title ? title + GAP : 0) - views - 2 * GAP - (weather ? weather + END : 0);
 
   const usual = (style: "full" | "standard") =>
     room(Math.max(main, USUAL_MAIN), viewsWidth(SEGMENT[style]), Math.max(nav, USUAL_NAV));
   let style = chosen;
-  if (style === "full" && usual("full") < LEAST_FULL) style = "standard";
+  // The full style is about the open search, beside which the weather is only its icon.
+  const folding = weather ? weather - SEARCH_ICON : 0;
+  if (style === "full" && usual("full") + folding < LEAST_FULL) style = "standard";
   if (style === "standard" && usual("standard") < SEARCH_ICON) style = "narrow";
 
   const segment = SEGMENT[style];
+  if (style === "narrow" && weather) {
+    // Its icon may cost the week number, never the date; the days have their weather too.
+    weather = SEARCH_ICON;
+    if (room(shortest, viewsWidth(segment)) < SEARCH_ICON) weather = 0;
+  }
   const rest: TopBarLayout = {
     style,
     search: SEARCH_ICON,
+    weather,
     segment,
     letters: style === "narrow",
     oneView: false,
@@ -108,7 +121,9 @@ export function topBarLayout(chosen: TopBarStyle, use: SearchUse, sizes: TopBarS
     if (!rest.title)
       rest.segment = Math.min(segment, Math.floor((room(0, VIEWS_EDGE) - SEARCH_ICON) / VIEWS));
     const half = (sizes.bar - PADDING - viewsWidth(segment)) / 2 - GAP;
-    rest.centered = half >= nav + GAP + compact && half >= SEARCH_ICON + END + sizes.buttons;
+    rest.centered =
+      half >= nav + GAP + compact &&
+      half >= SEARCH_ICON + END + sizes.buttons + (weather ? weather + END : 0);
   }
   const title = style === "narrow" ? compact : main;
 
@@ -116,10 +131,13 @@ export function topBarLayout(chosen: TopBarStyle, use: SearchUse, sizes: TopBarS
     // Pointing only makes the small label give way: anything more would move what is being pointed at.
     const whole = room(title + (rest.badge ? badge : 0), viewsWidth(segment));
     if (whole >= PEEK[style]) return { ...rest, search: PEEK[style] };
+    if (weather && room(title, viewsWidth(segment)) < LEAST_PEEK) weather = SEARCH_ICON;
     const search = Math.min(PEEK[style], room(title, viewsWidth(segment)));
-    return search >= LEAST_PEEK ? { ...rest, badge: false, search } : rest;
+    return search >= LEAST_PEEK ? { ...rest, badge: false, weather, search } : rest;
   }
   if (use === "open") {
+    if (weather) weather = SEARCH_ICON;
+    rest.weather = weather;
     if (style === "full") {
       const search = Math.min(OPEN.full, room(main, viewsWidth(segment)));
       if (search >= LEAST_FULL) return { ...rest, badge: false, search };

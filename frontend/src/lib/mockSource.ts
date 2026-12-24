@@ -3,6 +3,7 @@ import { search } from "./calendarView";
 import { daysInRange } from "./dates";
 import { every, weekdayOf } from "./eventDraft";
 import { repeatDays } from "./mockSeries";
+import { mockCities, mockForecast } from "./mockWeather";
 import { DEFAULT_SETTINGS } from "./prefs.svelte";
 import type {
   Answer,
@@ -11,6 +12,7 @@ import type {
   CalendarEvent,
   CalendarFile,
   CalendarLink,
+  City,
   ConnectionStatus,
   DataSource,
   DateRange,
@@ -32,6 +34,7 @@ import type {
   ShowOptions,
   SourceStatus,
   Task,
+  WeatherReport,
   WidgetData,
 } from "./types";
 
@@ -595,6 +598,24 @@ export class MockSource implements DataSource {
       { name: q, address: `${q}, Sampletown` },
       { name: `${q} Station`, address: `${q} Station, Sampletown` },
     ];
+  }
+
+  private city: City | null = mockCities("Salzburg")[0];
+
+  /** A city with "offline" in its name never answers. */
+  async weather(): Promise<WeatherReport> {
+    const { city } = this;
+    const offline = city?.name.includes("offline") ?? false;
+    return { city, forecast: city && mockForecast(new Date(), offline), offline };
+  }
+
+  async searchCities(query: string): Promise<City[]> {
+    await new Promise((r) => setTimeout(r, 200));
+    return mockCities(query.trim());
+  }
+
+  async setWeatherCity(city: City | null): Promise<void> {
+    this.city = city;
   }
 
   private picked = 0;

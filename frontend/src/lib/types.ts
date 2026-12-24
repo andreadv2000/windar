@@ -293,7 +293,9 @@ export type HelpTopic =
   | "moodle_help"
   | "google_calendar_settings"
   | "ical_help"
-  | "claude_keys";
+  | "claude_keys"
+  | "open_meteo"
+  | "weather_licence";
 
 /** Something the widget can show or hide: a calendar, a Todoist project or one of its sections. */
 export interface ShowOption {
@@ -362,6 +364,56 @@ export interface PhotoSource {
   /** Opens the system file dialog; null if cancelled. */
   pick(): Promise<PickedPhoto | null>;
   read(photoId: string): Promise<PhotoReading>;
+}
+
+/** A city as Open-Meteo names it, for its weather. */
+export interface City {
+  name: string;
+  region: string | null;
+  country: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+/** The hour that begins at `time`. */
+export interface WeatherHour {
+  time: Date;
+  temperature: number;
+  /** Of rain or snow, in percent; null = unknown. */
+  rainChance: number | null;
+  /** What the sky does, as a WMO code. */
+  code: number;
+}
+
+export interface WeatherDay {
+  day: Date;
+  code: number;
+  low: number;
+  high: number;
+  wind: number;
+  /** Null where the sun does not set, or does not rise. */
+  sunset: Date | null;
+}
+
+/** Degrees Celsius and km/h, in the days of this computer's time zone. */
+export interface Forecast {
+  fetchedAt: Date;
+  temperature: number;
+  feelsLike: number;
+  code: number;
+  isDay: boolean;
+  wind: number;
+  hours: WeatherHour[];
+  /** From today on. */
+  days: WeatherDay[];
+}
+
+export interface WeatherReport {
+  /** Null: not chosen yet. */
+  city: City | null;
+  forecast: Forecast | null;
+  /** The service did not answer: the forecast, if any, is the last known one. */
+  offline: boolean;
 }
 
 /** Every option of the Settings page, wherever Windar keeps it. */
@@ -479,6 +531,11 @@ export interface DataSource {
   todoistLabels(): Promise<string[]>;
   todoistProjects(): Promise<Project[]>;
   searchPlaces(query: string): Promise<Place[]>;
+  /** Asks the service only when what is known is old. `retry`: also when it has just failed. */
+  weather(retry?: boolean): Promise<WeatherReport>;
+  searchCities(query: string): Promise<City[]>;
+  /** One of those found; null: no weather. */
+  setWeatherCity(city: City | null): Promise<void>;
   /** When these people are busy; null for the ones who do not share it. */
   busyTimes(emails: string[], range: DateRange): Promise<Record<string, DateRange[] | null>>;
   templates(): Promise<EventTemplate[]>;

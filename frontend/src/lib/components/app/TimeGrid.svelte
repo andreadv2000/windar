@@ -7,6 +7,7 @@ const night = $state({ open: false });
 import type { Colored } from "../../eventColors";
 import { addDays, addMinutes, differenceInMinutes, isSameDay } from "date-fns";
 import { onMount, tick } from "svelte";
+import { fade } from "svelte/transition";
 import {
   allDayLanes,
   blockTime,
@@ -29,7 +30,8 @@ import { HoverCards } from "../../hoverCard.svelte";
 import { localTimeZone, zoneLabel } from "../../eventDraft";
 import { dayLoad, hoursText } from "../../miniMonth";
 import { prefs } from "../../prefs.svelte";
-import type { CalendarEvent, Task } from "../../types";
+import type { CalendarEvent, Task, WeatherDay } from "../../types";
+import { degrees, skyOf, skyText } from "../../weather";
 import {
   columnAt,
   columnShares,
@@ -43,6 +45,7 @@ import {
 import { isZone, zoneHour } from "../../zones";
 import CarriedCard from "./CarriedCard.svelte";
 import DayPanel from "./DayPanel.svelte";
+import WeatherIcon from "./WeatherIcon.svelte";
 import HoverCard from "./HoverCard.svelte";
 
 /**
@@ -82,6 +85,14 @@ interface Props {
   focusDay: string | null;
   /** The arrows went past the shown days, to this one. */
   onleave: (day: string) => void;
+  /** The forecast, for the days that have one. */
+  weatherOf: (day: Date) => WeatherDay | undefined;
+  /** Click on a day's weather. */
+  onweather: (day: Date, anchor: HTMLElement) => void;
+  /** The day whose weather is open. */
+  weatherDay: Date | null;
+  /** A day to point out for a moment. */
+  picked: Date | null;
   /** Click on a day's number. */
   onday: (day: Date) => void;
 }
@@ -103,6 +114,10 @@ let {
   ontoggle,
   onslot,
   onday,
+  weatherOf,
+  onweather,
+  weatherDay,
+  picked,
   canMove,
   onmove,
   onmenu,
@@ -119,6 +134,7 @@ const LANE_HEIGHT = 28;
 const TASK_HEIGHT = 26;
 
 const single = $derived(days.length === 1);
+const pickedIndex = $derived(picked && !single ? days.findIndex((d) => isSameDay(d, picked)) : -1);
 const lanes = $derived(allDayLanes(events, days));
 /** The Day view needs this much for the panel beside the hours. */
 const PANEL_ROOM = 780;
@@ -465,6 +481,7 @@ onMount(() => {
     </div>
     {#each days as day, i (day.getTime())}
       {@const load = loads[i]}
+      {@const sky = weatherOf(day)}
       <div class="head-cell" role="columnheader">
         <button
           class="day-head"
@@ -486,9 +503,30 @@ onMount(() => {
             {/each}
           </span>
         </button>
+        {#if sky}
+          {@const open = weatherDay !== null && isSameDay(weatherDay, day)}
+          {@const said = t`Weather: ${skyText(sky.code)}, ${degrees(sky.low)} to ${degrees(sky.high)}`}
+          <button
+            class="weather"
+            class:on={open}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-label={said}
+            title={said}
+            onclick={(e) => onweather(day, e.currentTarget)}
+          ><WeatherIcon sky={skyOf(sky.code)} size={19} /><span>{degrees(sky.high)}</span></button>
+        {/if}
       </div>
     {/each}
   </div>
+  {#if pickedIndex >= 0}
+    <div
+      class="picked"
+      style:--left={shares[pickedIndex].left}
+      style:--width={shares[pickedIndex].width}
+      out:fade={{ duration: 500 }}
+    ></div>
+  {/if}
 
   <div class="allday" class:none={!allDayHeight} role="row" style:height="{allDayHeight}px">
     <div class="gutter label">{t("all-day")}</div>
@@ -843,8 +881,52 @@ onMount(() => {
   }
   /* Stretches the button over the whole cell. */
   .head-cell {
+    position: relative;
+    container: day / inline-size;
     display: grid;
     min-width: 0;
+  }
+  .weather {
+    position: absolute;
+    top: 8px;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--text-soft);
+    font-size: 13.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .weather:hover,
+  .weather.on {
+    background: var(--raised-2);
+  }
+  /* No room beside the day's name. */
+  @container day (max-width: 104px) {
+    .weather {
+      padding: 0 5px;
+    }
+    .weather span {
+      display: none;
+    }
+  }
+  .picked {
+    --days: calc(100% - var(--gutter) - var(--scrollbar));
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--gutter) + var(--days) * var(--left));
+    width: calc(var(--days) * var(--width));
+    background: color-mix(in srgb, var(--blue) 9%, transparent);
+    box-shadow: inset 0 0 0 2px var(--blue);
+    pointer-events: none;
   }
   .day-head {
     display: flex;

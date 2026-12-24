@@ -56,6 +56,11 @@ from Windows Settings › Apps, your cache and sign-ins are kept for a later rei
 - **Search** (Ctrl+F) looks in titles, places and notes, also beyond the loaded days: in all of Google
   Calendar (the closest matches of each calendar), in calendar links five years each way, and in Todoist's
   completed tasks.
+- **Weather:** choose your city with **Set city** in the top bar, which then shows the temperature. Click it for
+  the next hours, with your events on the same line and a warning when rain or snow is likely as one starts,
+  and for the next 7 days: click one to go to it. In the views with columns each of those days has its own
+  weather beside its name. It is refreshed every half hour; without a connection the last one stays, in grey,
+  with its time. **Change city** also removes the city, and then nothing is asked for. Degrees are Celsius.
 - **Offline** every change is kept and shown at once, and sent when the connection is back. If the item
   changed elsewhere meanwhile, the change is not made and a red line says so. Undoing a change already sent
   needs the connection.
@@ -155,4 +160,4 @@ hand, restart Windar.
 | `width` / `height` | 492 / 860 | Size in logical pixels; height is capped to the screen |
 
 The accounts after the first are listed in `accounts.json` beside it, without their passwords; each extra
-Google account has its key file there too. Cache and window position are in `%LOCALAPPDATA%\WinCalendarWidget`, logs in its `Logs` folder.
+Google account has its key file there too. The city of the weather is in `weather.json`. Cache and window position are in `%LOCALAPPDATA%\WinCalendarWidget`, logs in its `Logs` folder.
