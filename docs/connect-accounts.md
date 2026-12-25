@@ -18,10 +18,12 @@ steps, with links to the right pages. This page has the same steps, with more ba
 ## Signing in with one click
 
 If your copy of Windar has its own key for the service, the guide is a single button: press **Sign in with
-Google**, **Sign in with Microsoft** or **Sign in with Todoist** and approve in the browser. The link under the
-button (**Use a key of your own**, or **Use an API token** for Todoist) opens the steps below. Copies without Windar's keys, such as those built from the source, show only
-those steps.
+Google**, **Microsoft**, **Todoist** or **GitHub** and approve in the browser. The link under the button (such as
+**Use a key of your own**) opens the steps below. The released installer has these keys. Copies without them,
+such as those built from the source, show only the steps.
 
+- Google has not verified Windar yet, so it shows "Google hasn't verified this app": press **Advanced** and then the
+  link to Windar. It accepts 100 new users at most; after that, use a key of your own.
 - An account keeps the key it was connected with. To change it, disconnect the account and connect it again.
 - For Google, leave ticked the permissions for your events and for the list of your calendars: without them
   Windar does not connect the account. Without the other two you cannot attach files or see when guests are busy.
@@ -73,7 +75,7 @@ itself). If you connected before attachments existed, disconnect and sign in aga
 
 ## Outlook.com and Microsoft 365
 
-> **Beta.** This connection has been tested with a simulated service, not yet with real accounts.
+> **Beta.** This connection has had little testing with real accounts so far.
 
 The **Outlook.com** guide takes you through it. With a key of your own, Microsoft wants an app registered by you: in
 [App registrations](https://entra.microsoft.com), with a free Azure account, register one for "Any Entra ID

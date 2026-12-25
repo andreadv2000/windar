@@ -139,15 +139,19 @@ class GitHubAuth(SignIn):
             if error == "slow_down":
                 asked.interval = float(answer.get("interval", asked.interval + 5))
             elif error is None:
-                if asked.given_up.is_set() or not answer.get("refresh_token"):
-                    break
                 with self._lock:
+                    if asked.given_up.is_set() or not answer.get("refresh_token"):
+                        break
                     self._keep(answer)
                 return
             elif error != "authorization_pending":
                 log.warning("GitHub sign-in refused: %s", error)
                 break
         raise self._refused()
+
+    def sign_out(self) -> None:
+        self.give_up()
+        super().sign_out()
 
     def give_up(self) -> None:
         if self._asked:

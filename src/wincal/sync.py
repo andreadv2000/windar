@@ -1237,8 +1237,12 @@ class SyncService:
         """In the browser, with Windar's own key. In place of the API token, if there is one."""
         if not self.accounts.app_keys.todoist:
             raise ServiceError("This copy of Windar needs a key of your own to sign in.")
-        with self._todoist_signing_in:
+        if not self._todoist_signing_in.acquire(blocking=False):
+            raise ServiceError("The Todoist sign-in is already open in your browser")
+        try:
             self._todoist_auth.authorize()
+        finally:
+            self._todoist_signing_in.release()
         self._secrets.delete(TODOIST_TOKEN)
 
     def disconnect_account(self, account_id: str) -> None:

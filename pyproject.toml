@@ -1,6 +1,6 @@
 [project]
 name = "wincal"
-version = "0.1.0"
+version = "0.2.0"
 description = "Windar: desktop calendar widget for Windows: Google Calendar events and Todoist tasks"
 readme = "README.md"
 license = "MIT"
@@ -72,3 +72,8 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+
+# Windar's own sign-in keys never go in a package: only the installer has them.
+[tool.uv.build-backend]
+source-exclude = ["app_keys*.json"]
+wheel-exclude = ["app_keys*.json"]

@@ -57,6 +57,7 @@ export const ITALIAN_MESSAGES: Record<string, string> = {
   "GitHub sign-in was not completed": "L’accesso a GitHub non è stato completato",
   "GitHub gave no code to sign in with": "GitHub non ha dato un codice per accedere",
   "Todoist sign-in was not completed": "L’accesso a Todoist non è stato completato",
+  "The Todoist sign-in is already open in your browser": "L’accesso a Todoist è già aperto nel browser",
   "Todoist sign-in expired": "L’accesso a Todoist è scaduto",
   "Windar needs to change your tasks too. Sign in again and choose full access.":
     "Windar deve poter anche modificare le tue attività. Accedi di nuovo e scegli l’accesso completo.",

@@ -7,6 +7,7 @@ import base64
 import hashlib
 import logging
 import secrets as random
+import socket
 import threading
 import time
 import webbrowser
@@ -49,6 +50,7 @@ class SignIn:
         self._key = key
         self._http = http or httpx.Client(timeout=TIMEOUT)
         self._token: tuple[str, float] | None = None
+        self._sign_outs = 0
         self._lock = threading.Lock()
 
     def is_authorized(self) -> bool:
@@ -59,7 +61,9 @@ class SignIn:
             self._token = None
 
     def sign_out(self) -> None:
+        """Also ends a sign-in the user has not completed yet."""
         with self._lock:
+            self._sign_outs += 1
             self._secrets.delete(self._key)
             self._token = None
 
@@ -133,6 +137,7 @@ class BrowserAuth(SignIn):
 
     def authorize(self, open_browser: Callable[[str], object] = webbrowser.open) -> None:
         """Ask for consent in the browser (blocking, up to 5 minutes) and keep the sign-in."""
+        sign_outs = self._sign_outs
         verifier = random.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
         state = random.token_urlsafe(24)
@@ -155,7 +160,7 @@ class BrowserAuth(SignIn):
         form = {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect}
         with self._lock:
             answer = self._ask({**form, "code_verifier": verifier})
-            if not answer.get("refresh_token"):
+            if not answer.get("refresh_token") or sign_outs != self._sign_outs:
                 raise self._refused()
             self._check_granted(answer)
             self._keep(answer)
@@ -163,6 +168,13 @@ class BrowserAuth(SignIn):
 
 class _AnswerServer(HTTPServer):
     """Waits on this PC for the browser to come back from the sign-in page."""
+
+    allow_reuse_address = False
+
+    def server_bind(self) -> None:
+        # Windows would let another program listen on the same port.
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def __init__(self, state: str, product: str) -> None:
         super().__init__(("127.0.0.1", 0), _AnswerHandler)

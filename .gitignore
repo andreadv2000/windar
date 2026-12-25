@@ -16,7 +16,7 @@ frontend/dist/
 
 # Secrets and local config: never commit
 client_secret*.json
-app_keys.json
+app_keys*.json
 *.token
 .env
 config.toml

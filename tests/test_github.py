@@ -365,6 +365,22 @@ class TestSignIn:
             auth.finish()
         assert not github_page.token.called
 
+    def test_disconnecting_ends_a_sign_in_just_approved(
+        self, github_page: SignInServer, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        store = MemoryStore()
+        auth = GitHubAuth(APP_ID, store, "k")
+
+        def approved(url: str, form: dict[str, str]) -> dict[str, Any]:
+            auth.sign_out()  # while GitHub's answer is on its way
+            return signed_in()
+
+        auth.start()
+        monkeypatch.setattr(auth, "_post", approved)
+        with pytest.raises(AuthRequired, match="not completed"):
+            auth.finish()
+        assert store.values == {}
+
     def test_a_refusal_with_status_200_ends_the_sign_in(self, github_page: SignInServer) -> None:
         store = MemoryStore({"k": "ghr_0"})
         auth = GitHubAuth(APP_ID, store, "k")

@@ -2,6 +2,7 @@
 
 import json
 import runpy
+import socket
 import threading
 from collections.abc import Callable
 from dataclasses import replace
@@ -18,6 +19,7 @@ from test_changes import World
 from wincal import accounts as accounts_module
 from wincal.bridge import Api
 from wincal.services.app_keys import AppKeys, load_app_keys, read_app_keys
+from wincal.services.browser_auth import _AnswerServer
 from wincal.services.errors import AuthRequired, ServiceError
 from wincal.services.google_auth import SCOPES, GoogleAuth
 from wincal.services.microsoft import MicrosoftAuth
@@ -353,3 +355,30 @@ def test_todoist_with_a_token_or_a_sign_in(
     api.connect_todoist()
     api.disconnect_todoist()
     assert not world.sync.todoist_connected()
+
+
+def test_disconnecting_ends_a_sign_in_still_open() -> None:
+    server, store = TodoistServer(), MemoryStore()
+    auth = TodoistAuth(TODOIST_ID, store, "k", server.client())
+
+    def approve_late(url: str) -> None:
+        auth.sign_out()
+        server.approve(url)
+
+    with pytest.raises(AuthRequired, match="not completed"):
+        auth.authorize(approve_late)
+    assert store.values == {}
+
+
+def test_a_second_todoist_sign_in_does_not_wait_for_the_first(tmp_path: Path, keys: AppKeys) -> None:
+    world = World(tmp_path)
+    world.sync.accounts.app_keys = keys
+    with world.sync._todoist_signing_in, pytest.raises(ServiceError, match="already open"):
+        world.sync.sign_in_todoist()
+
+
+def test_no_other_program_can_share_the_answer_port() -> None:
+    with _AnswerServer("state", "Todoist") as server, socket.socket() as other:
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        with pytest.raises(OSError):
+            other.bind(("127.0.0.1", server.server_port))

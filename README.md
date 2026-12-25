@@ -9,7 +9,7 @@
 
 **A calendar for Windows 11 that also lives on your desktop.**
 
-Google Calendar, Outlook, iCloud and Todoist together, in a full app and a widget that is always in view.
+Google Calendar, Outlook, iCloud, Todoist and GitHub together, in a full app and a widget that is always in view.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-e5382b)](LICENSE)
 ![Windows 11](https://img.shields.io/badge/Windows-11-0078d4)
@@ -26,15 +26,11 @@ Google Calendar, Outlook, iCloud and Todoist together, in a full app and a widge
 
 ## Install
 
-> [!NOTE]
-> The first packaged release is not out yet. When it is, the installer will be on the
-> [Releases](https://github.com/andreadv2000/windar/releases) page. Until then you can
-> [build it from the source](docs/development.md#build-the-installer).
-
-1. Run `Windar-Setup-<version>.exe`. It installs for your user only and does not ask for administrator rights.
+1. Download `Windar-Setup-<version>.exe` from the
+   [Releases](https://github.com/andreadv2000/windar/releases) page and run it. It installs for your user only and does not ask for administrator rights.
 2. The installer is not signed yet, so Windows may show "Windows protected your PC". If you got the file from
    this repository, choose **More info › Run anyway**.
-3. Open the menu at the top left, choose **My calendars** and connect a service.
+3. Open the menu at the top left, choose **My calendars** and sign in to a service.
 
 You need 64-bit Windows 11. To remove Windar, use Windows Settings › Apps.
 
@@ -72,19 +68,19 @@ You need 64-bit Windows 11. To remove Windar, use Windows Settings › Apps.
 
 | Service | What you can do | What you need |
 |---|---|---|
-| **Google Calendar** | Read and edit events, guests, Meet, attachments | A free Google key of your own (about 6 steps) |
-| **Outlook.com, Microsoft 365** (beta) | Read and edit events, guests | An app registered in Microsoft Azure |
+| **Google Calendar** | Read and edit events, guests, Meet, attachments | Your Google account |
+| **Outlook.com, Microsoft 365** (beta) | Read and edit events, guests | Your Microsoft account |
 | **Apple iCloud** (beta) | Read and edit events | An app-specific password |
-| **Todoist** | Read and edit tasks | Your API token |
-| **GitHub** (beta) | See milestones, releases and reviews asked of you, read only | A read-only access token |
+| **Todoist** | Read and edit tasks | Your Todoist account |
+| **GitHub** (beta) | See milestones, releases and reviews asked of you, read only | Your GitHub account |
 | **Moodle and any iCal link** | Read only | The calendar's link |
 
-[Connect your accounts](docs/connect-accounts.md) has the steps for each. The beta connections have been
-tested with simulated services, not yet with real accounts.
+[Connect your accounts](docs/connect-accounts.md) has the steps for each. Outlook and GitHub
+have had little testing with real accounts so far; iCloud has been tested with a simulated service only.
 
 ## Privacy
 
-Windar has no server, no account of its own, no ads and no usage tracking. It talks directly to:
+The full text is in the [privacy policy](PRIVACY.md). Windar has no server, no account of its own, no ads and no usage tracking. It talks directly to:
 
 - **the services you connect**, to read and change your calendars and tasks (GitHub: only to read, and only
   the repositories you choose);
@@ -103,7 +99,9 @@ does not encrypt.
   with cities from [GeoNames](https://www.geonames.org/). Open-Meteo's free service is for non-commercial use
   only: a commercial version of Windar needs a paid plan.
 - The installer is not signed and Windar does not update itself yet.
-- Google and Microsoft need a key of your own: there is no one-click sign-in yet.
+- Google has not verified Windar yet: it shows a warning when you sign in and accepts 100 new users at most. After
+  that you need [a key of your own](docs/connect-accounts.md#google-calendar).
+- A work or school account may need the approval of its administrator.
 - HEIC photos must be saved as JPG before a photo scan.
 - iCloud guests cannot be changed, and files can be attached to Google events only.
 
@@ -121,5 +119,5 @@ does not encrypt.
 [MIT](LICENSE) © 2026 Andrea Di Vincenzo. The libraries inside the installer keep their own licenses, listed
 in `THIRD-PARTY-LICENSES.txt` in the program folder.
 
-Windar is an independent project, not affiliated with or endorsed by Google, Microsoft, Apple, Doist, Moodle
-or Anthropic. Their names and logos belong to their owners.
+Windar is an independent project, not affiliated with or endorsed by Google, Microsoft, Apple, Doist, GitHub,
+Moodle or Anthropic. Their names and logos belong to their owners.
