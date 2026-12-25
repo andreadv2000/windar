@@ -16,6 +16,7 @@ import { daysInRange, eventsOnDay, monthGrid, tasksOnDay } from "./dates";
 import { timeOn } from "./drag";
 import { type Colored, ownColor } from "./eventColors";
 import { eventInput, movedEvent, taskInput } from "./eventDraft";
+import { isLocked } from "./github";
 import { errorText, message, t } from "./i18n";
 import { newEventCalendar, prefs } from "./prefs.svelte";
 import { eventKeys, taskKey } from "./sideMenu";
@@ -252,7 +253,7 @@ export class AppState {
   /** Optimistic toggle: flip now, roll back if the source refuses. */
   async toggleTask(taskId: string): Promise<void> {
     const task = this.findTask(taskId);
-    if (!task) return;
+    if (!task || isLocked(task)) return;
     const next = !task.completed;
     task.completed = next;
     try {

@@ -11,17 +11,20 @@ import type {
   ShowOption,
   ShowOptions,
 } from "../../types";
+import AccountRow from "./AccountRow.svelte";
+import GitHubGroup from "./GitHubGroup.svelte";
 import ServiceLogo from "./ServiceLogo.svelte";
+import ShowSwitch from "./ShowSwitch.svelte";
 
 /**
- * "My calendars", in place of the calendar: a switch for everything Windar can show, then the services,
+ * "My calendars", in place of the calendar: a row for each account, with what it shows, then the services,
  * the connected ones first. A service that is not connected opens its guide.
  */
 interface Props {
   accounts: DataSource;
   /** Runs a change to the accounts, then reloads Windar's data. */
   change: <T>(action: (source: DataSource) => Promise<T>) => Promise<T>;
-  /** The service just connected: its calendars are outlined. */
+  /** The service just connected: its rows are outlined, and open. */
   fresh?: ServiceId | null;
   /** `account`: the guide to sign in, not the one for a link. */
   onguide: (service: ServiceId, account: boolean) => void;
@@ -34,6 +37,8 @@ let options = $state<ShowOptions | null>(null);
 let error = $state<string | null>(null);
 let expanded = $state<ServiceId | null>(null);
 let busy = $state(false);
+/** The accounts whose switches are in view. */
+let unfolded = $state<string[]>([]);
 
 async function refresh(): Promise<void> {
   try {
@@ -44,7 +49,10 @@ async function refresh(): Promise<void> {
     error = errorText(err);
   }
 }
-onMount(refresh);
+onMount(async () => {
+  await refresh();
+  unfolded = foldable.filter((key) => key === fresh || groups.some((g) => g.key === key && g.id === fresh));
+});
 
 const linksOf = (id: ServiceId): CalendarLink[] => status?.links.filter((l) => l.service === id) ?? [];
 
@@ -54,6 +62,7 @@ const accountsOf = (id: ServiceId): CalendarAccount[] =>
 
 function isConnected(id: ServiceId): boolean {
   if (id === "todoist") return status?.todoist.connected ?? false;
+  if (id === "github") return status?.github.connected ?? false;
   return accountsOf(id).length > 0 || linksOf(id).length > 0;
 }
 
@@ -92,12 +101,28 @@ function groupsOf(id: ServiceId): Group[] {
 
 const connected = $derived(SERVICE_IDS.filter(isConnected));
 const groups = $derived(connected.flatMap((id) => groupsOf(id).map((group) => ({ ...group, id }))));
+const hasGitHub = $derived(Boolean(status?.github.connected && options?.githubKinds));
+/** The rows with switches in them. */
+const foldable = $derived([
+  ...groups.filter((g) => g.list?.length).map((g) => g.key),
+  ...(hasGitHub ? ["github"] : []),
+]);
+const allOpen = $derived(foldable.every((key) => unfolded.includes(key)));
+
+function toggle(key: string): void {
+  unfolded = unfolded.includes(key) ? unfolded.filter((k) => k !== key) : [...unfolded, key];
+}
+
 // There can always be one more calendar link, so that one stays on offer.
 const available = $derived(SERVICE_IDS.filter((id) => id === "link" || !isConnected(id)));
 
 function summary(id: ServiceId): string {
   if (!options) return t("Loading…");
   if (needsSignIn(id)) return t("Sign in again");
+  if (id === "github") {
+    const chosen = options.github?.filter((o) => o.shown).length ?? 0;
+    return count(chosen, "repository") + t(", read-only");
+  }
   const lists = groupsOf(id).map((g) => g.list);
   if (lists.includes(null)) return t("Its list could not be loaded right now");
   const accounts = accountsOf(id).length;
@@ -142,9 +167,16 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
 
 <div class="page">
   <section aria-labelledby="shown-title">
-    <div>
-      <h2 id="shown-title">{t("Shown in Windar")}</h2>
-      <p class="lead">{t("Turn a calendar off to hide it from the app and the widget. Nothing is deleted.")}</p>
+    <div class="top">
+      <div>
+        <h2 id="shown-title">{t("Shown in Windar")}</h2>
+        <p class="lead">{t("Turn a calendar off to hide it from the app and the widget. Nothing is deleted.")}</p>
+      </div>
+      {#if foldable.length > 1}
+        <button class="all" onclick={() => (unfolded = allOpen ? [] : foldable)}>
+          {allOpen ? t("Close all") : t("Open all")}
+        </button>
+      {/if}
     </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if status && connected.length === 0}
@@ -156,30 +188,75 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
       <p class="lead">{t("Loading your calendars…")}</p>
     {/if}
     {#if options}
-      <div class="groups">
-        {#each groups as { id, key, title, of, list, note }, i (key)}
-          {@const any = list ? flat(list).some((o) => o.shown) : false}
-          <div class="group" class:fresh={fresh === id} style:animation-delay={`${i * 60}ms`}>
-            <div class="group-head">
-              <h3>{title}{#if of}<span class="of">{of}</span>{/if}</h3>
-              {#if list && list.length > 1}
+      <div class="accounts">
+        {#each groups as { id, key, title, of, list, note }, index (key)}
+          {@const shown = list?.filter((o) => o.shown) ?? []}
+          {#if list?.length}
+            {@const any = flat(list).some((o) => o.shown)}
+            <AccountRow
+              service={id}
+              {title}
+              {of}
+              {shown}
+              counted={t`${shown.length} of ${list.length}`}
+              open={unfolded.includes(key)}
+              fresh={fresh === id}
+              {index}
+              ontoggle={() => toggle(key)}
+            >
+              <div class="switches">
+                {#each list as option (option.key)}
+                  <div>
+                    <ShowSwitch {option} onclick={() => show([option], !option.shown)} />
+                    {#each option.children as child (child.key)}
+                      <ShowSwitch
+                        option={child}
+                        child
+                        disabled={!option.shown}
+                        onclick={() => show([child], !child.shown)}
+                      />
+                    {/each}
+                  </div>
+                {/each}
+              </div>
+              {#if list.length > 1}
                 <button class="all" onclick={() => show(flat(list), !any)}>{any ? t("Hide all") : t("Show all")}</button>
               {/if}
-            </div>
-            {#if list}
-              {#each list as option (option.key)}
-                {@render row(option, false)}
-                {#each option.children as child (child.key)}
-                  {@render row(child, true, !option.shown)}
-                {/each}
-              {:else}
-                <p class="note">{t("Nothing to show yet.")}</p>
-              {/each}
-            {:else}
-              <p class="note">{note ?? t("Could not load this list right now. Try again in a moment.")}</p>
-            {/if}
-          </div>
+            </AccountRow>
+          {:else}
+            <AccountRow
+              service={id}
+              {title}
+              {of}
+              {shown}
+              counted=""
+              note={list
+                ? t("Nothing to show yet.")
+                : (note ?? t("Could not load this list right now. Try again in a moment."))}
+              open={false}
+              fresh={fresh === id}
+              {index}
+              ontoggle={() => {}}
+            />
+          {/if}
         {/each}
+        {#if hasGitHub && options.githubKinds}
+          <GitHubGroup
+            {accounts}
+            kinds={options.githubKinds}
+            chosen={options.github ?? []}
+            onkind={(kind) => show([kind], !kind.shown)}
+            open={unfolded.includes("github")}
+            fresh={fresh === "github"}
+            index={groups.length}
+            ontoggle={() => toggle("github")}
+            change={async (action) => {
+              const result = await change(action);
+              options = await accounts.showOptions();
+              return result;
+            }}
+          />
+        {/if}
       </div>
     {/if}
   </section>
@@ -231,9 +308,14 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
                       </div>
                     {/each}
                   {/if}
-                  {#if linksOf(id).length || id === "todoist"}<p>{t(service.leaving)}</p>{/if}
+                  {#if linksOf(id).length || id === "todoist" || id === "github"}<p>{t(service.leaving)}</p>{/if}
                   {#if id === "todoist"}
                     <button class="outline" disabled={busy} onclick={() => leave((s) => s.disconnectTodoist())}>{t("Disconnect")}</button>
+                  {:else if id === "github"}
+                    <div class="add">
+                      <button class="outline" disabled={busy} onclick={() => onguide(id, false)}>{t("Use a new token")}</button>
+                      <button class="outline" disabled={busy} onclick={() => leave((s) => s.disconnectGitHub())}>{t("Disconnect")}</button>
+                    </div>
                   {:else}
                     {#each linksOf(id) as link (link.id)}
                       <div class="link-row">
@@ -285,27 +367,6 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
     {/if}
   </section>
 </div>
-
-{#snippet row(option: ShowOption, child: boolean, off = false)}
-  <button
-    class="row"
-    class:child
-    role="switch"
-    aria-checked={option.shown}
-    disabled={off}
-    onclick={() => show([option], !option.shown)}
-  >
-    {#if !child}
-      <span
-        class="dot"
-        style:border-color={option.color ?? "#8e8e93"}
-        style:background={option.shown ? (option.color ?? "#8e8e93") : "transparent"}
-      ></span>
-    {/if}
-    <span class="label">{option.name}</span>
-    <span class="track"><span class="knob"></span></span>
-  </button>
-{/snippet}
 
 <style>
   .page {
@@ -372,54 +433,35 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
     color: var(--text);
   }
 
-  .groups,
+  .top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .accounts {
+    border: 1px solid var(--card-edge);
+    border-radius: 16px;
+    background: var(--card);
+    overflow: hidden;
+  }
+  .switches,
   .available {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
-  .groups {
-    gap: 18px;
+  .switches {
+    column-gap: 28px;
   }
   .available {
     gap: 12px;
   }
   @container page (max-width: 620px) {
-    .groups,
+    .switches,
     .available {
       grid-template-columns: minmax(0, 1fr);
     }
-  }
-  .group {
-    border: 1px solid var(--card-edge);
-    border-radius: 16px;
-    background: var(--card);
-    overflow: hidden;
-    animation: item-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  }
-  .group.fresh {
-    border-color: light-dark(#4aa56b, #2f7d4b);
-  }
-  .group-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 50px;
-    padding: 0 16px;
-  }
-  .group-head h3 {
-    min-width: 0;
-    padding: 8px 0;
-  }
-  .of {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--text-dim);
   }
   .add {
     display: flex;
@@ -427,49 +469,17 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
     gap: 10px;
   }
   .all {
+    display: block;
     flex-shrink: 0;
     height: 30px;
+    margin-left: auto;
     padding: 0 11px;
-    margin-right: -11px;
     border-radius: 999px;
     font-size: 13px;
     color: var(--text-soft);
   }
   .all:hover {
     background: var(--raised-2);
-  }
-  .note {
-    margin: 0;
-    padding: 12px 16px 16px;
-    border-top: 1px solid var(--edge);
-    font-size: 14px;
-    color: var(--text-dim);
-  }
-  .row {
-    width: 100%;
-    min-height: 48px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 0 16px;
-    border-top: 1px solid var(--edge);
-    text-align: left;
-    transition: background 140ms ease;
-  }
-  .row:hover:not(:disabled) {
-    background: var(--raised);
-  }
-  .row:focus-visible {
-    outline-offset: -3px;
-  }
-  .row.child {
-    min-height: 42px;
-    padding-left: 39px;
-    border-top: 0;
-    font-size: 14px;
-  }
-  .row:disabled {
-    opacity: 0.45;
   }
   .dot {
     width: 11px;
@@ -478,7 +488,6 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
     box-sizing: border-box;
     border: 2px solid;
     border-radius: 50%;
-    transition: background 200ms ease;
   }
   .label {
     flex: 1;
@@ -486,37 +495,6 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--muted);
-    transition: color 200ms ease;
-  }
-  .row[aria-checked="true"] .label,
-  .link-row .label {
-    color: var(--text);
-  }
-  .track {
-    position: relative;
-    width: 44px;
-    height: 26px;
-    flex-shrink: 0;
-    border-radius: 13px;
-    background: var(--off);
-    transition: background 220ms ease;
-  }
-  .row[aria-checked="true"] .track {
-    background: #2ba84a;
-  }
-  .knob {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: white;
-    transition: transform 260ms cubic-bezier(0.3, 1.4, 0.5, 1);
-  }
-  .row[aria-checked="true"] .knob {
-    transform: translateX(18px);
   }
 
   .connected {

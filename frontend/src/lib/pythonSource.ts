@@ -29,6 +29,7 @@ import type {
   SeriesInfo,
   Settings,
   ShapeRect,
+  ShowOption,
   ShowOptions,
   SourceStatus,
   Task,
@@ -123,6 +124,10 @@ interface PyApi {
   connect_icloud(appleId: string, password: string): Promise<unknown>;
   sign_in_again(accountId: string): Promise<unknown>;
   connect_todoist(token: string): Promise<unknown>;
+  connect_github(token: string): Promise<unknown>;
+  disconnect_github(): Promise<void>;
+  github_repositories(): Promise<ShowOption[]>;
+  forget_shown(keys: string[]): Promise<void>;
   connection_status(): Promise<ConnectionStatus>;
   show_options(): Promise<ShowOptions>;
   set_shown(key: string, shown: boolean): Promise<void>;
@@ -414,6 +419,22 @@ export class PythonSource implements DataSource {
 
   async connectTodoist(token: string): Promise<void> {
     await call((api) => api.connect_todoist(token));
+  }
+
+  async connectGitHub(token: string): Promise<void> {
+    await call((api) => api.connect_github(token));
+  }
+
+  async disconnectGitHub(): Promise<void> {
+    await call((api) => api.disconnect_github());
+  }
+
+  githubRepositories(): Promise<ShowOption[]> {
+    return call((api) => api.github_repositories());
+  }
+
+  async forgetShown(keys: string[]): Promise<void> {
+    await call((api) => api.forget_shown(keys));
   }
 
   connectionStatus(): Promise<ConnectionStatus> {

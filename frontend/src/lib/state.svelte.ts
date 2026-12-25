@@ -14,6 +14,7 @@ import { covers, unionRange } from "./calendarView";
 import { daysInRange, eventsOnDay, monthGrid, tasksOnDay } from "./dates";
 import { type Colored, ownColor } from "./eventColors";
 import { taskInput } from "./eventDraft";
+import { isLocked } from "./github";
 import { errorText, t } from "./i18n";
 import type {
   AppForm,
@@ -214,6 +215,7 @@ export class WidgetState {
 
   /** Give a task a date: it moves at once, and goes back if that cannot be saved. */
   async scheduleTask(original: Task, due: Date): Promise<void> {
+    if (isLocked(original)) return;
     this.putTask({ ...original, due, dueTime: undefined });
     try {
       this.putTask(await this.source.updateTask(original, { ...taskInput(original), due, dueTime: null }));
@@ -226,7 +228,7 @@ export class WidgetState {
   /** Optimistic toggle: flip now, roll back if the source refuses. */
   async toggleTask(taskId: string): Promise<void> {
     const task = [...this.tasks, ...this.undated].find((t) => t.id === taskId);
-    if (!task) return;
+    if (!task || isLocked(task)) return;
     const next = !task.completed;
     task.completed = next;
     try {

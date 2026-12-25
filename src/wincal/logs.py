@@ -33,7 +33,7 @@ _URL = re.compile(r"\b(?:https?|webcals?)://[^\s\"'<>]+", re.IGNORECASE)
 _QUERY = re.compile(r"([?&][\w.%-]+=)[^&\s\"']+")
 _EMAIL = re.compile(r"[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE)
 _KEY = re.compile(
-    r"\bya29\.[\w.-]+|\b1//[\w-]{10,}|\bGOCSPX-[\w-]+|\bsk-ant-[\w-]+|\b[0-9a-f]{40}\b|\beyJ[\w-]+\.[\w.-]+"
+    r"\bya29\.[\w.-]+|\b1//[\w-]{10,}|\bGOCSPX-[\w-]+|\bsk-ant-[\w-]+|\bgh[a-z]_\w+|\bgithub_pat_\w+|\b[0-9a-f]{40}\b|\beyJ[\w-]+\.[\w.-]+"
 )
 _BEARER = re.compile(r"\b(Bearer|Basic) [\w.~+/=-]{8,}")
 _FIELD = re.compile(

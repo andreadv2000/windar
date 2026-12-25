@@ -353,4 +353,58 @@ export const ITALIAN_GUIDES: Record<string, string> = {
     "È un’alternativa rapida, di sola lettura, al collegamento di Google.",
   "Skip this step for any other calendar.": "Salta questo passaggio per gli altri calendari.",
   "Open Google Calendar settings": "Apri le impostazioni di Google Calendar",
+  // GitHub
+  "Try again": "Riprova",
+  "Connect GitHub": "Collega GitHub",
+  "Milestones and reviews, read-only": "Milestone e revisioni, in sola lettura",
+  "Disconnecting removes the token and the chosen repositories from this PC. Nothing changes on GitHub.":
+    "Scollegando si tolgono da questo PC il token e i repository scelti. Su GitHub non cambia nulla.",
+  "GitHub gives you a personal code, called an access token, that can only read. You make it once and paste it here.":
+    "GitHub ti dà un codice personale, chiamato token di accesso, che può solo leggere. Lo crei una volta e lo incolli qui.",
+  "A GitHub account.": "Un account GitHub.",
+  "Read the milestones, releases and pull requests of the repositories you choose.":
+    "Leggere milestone, release e pull request dei repository che scegli.",
+  "It cannot change anything on GitHub.": "Non può cambiare nulla su GitHub.",
+  "A repository is not in the list": "Un repository non è nell’elenco",
+  "A token sees the repositories of one owner: choose the organization as Resource owner to see its own. Forks and archived repositories are left out.":
+    "Un token vede i repository di un solo proprietario: per quelli di un’organizzazione sceglila come Resource owner. I fork e i repository archiviati sono esclusi.",
+  "Windar asks for a new token": "Windar chiede un nuovo token",
+  "The old one has expired. Make another and paste it here: the repositories you chose stay.":
+    "Quello vecchio è scaduto. Creane un altro e incollalo qui: i repository scelti restano.",
+  "You only work on it as an outside collaborator": "Ci lavori solo come collaboratore esterno",
+  "GitHub does not let these tokens see an organization’s repositories you were invited to from outside.":
+    "GitHub non permette a questi token di vedere i repository di un’organizzazione a cui sei stato invitato dall’esterno.",
+  "GitHub’s own instructions": "Le istruzioni di GitHub",
+  "Open the page for a new token": "Apri la pagina per un nuovo token",
+  "The button goes straight there. Sign in if GitHub asks.":
+    "Il pulsante porta direttamente lì. Accedi se GitHub lo chiede.",
+  "Write a name, such as Windar, and choose when the token expires.":
+    "Scrivi un nome, per esempio Windar, e scegli quando scade il token.",
+  "Open GitHub": "Apri GitHub",
+  "Choose what it can read": "Scegli che cosa può leggere",
+  "Under Repository access choose All repositories, or only some of them.":
+    "In Repository access scegli All repositories, o solo alcuni.",
+  "Under Permissions add Pull requests, for milestones and reviews, and Contents, for releases. Leave both on Read-only.":
+    "In Permissions aggiungi Pull requests, per milestone e revisioni, e Contents, per le release. Lascia entrambi su Read-only.",
+  "Press Generate token and copy it: GitHub shows it only once.":
+    "Premi Generate token e copialo: GitHub lo mostra una volta sola.",
+  "Paste the token into Windar": "Incolla il token in Windar",
+  "Then turn on the repositories you want to see. They all start off.":
+    "Poi attiva i repository che vuoi vedere. All’inizio sono tutti disattivati.",
+  "Paste your access token": "Incolla il token di accesso",
+  "GitHub access token": "Token di accesso di GitHub",
+  "Now choose the repositories to show.": "Ora scegli i repository da mostrare.",
+  "Use a new token": "Usa un nuovo token",
+  "What to show": "Che cosa mostrare",
+  "From these repositories": "Da questi repository",
+  "Find a repository": "Cerca un repository",
+  "No repository has this name.": "Nessun repository ha questo nome.",
+  "This token cannot see any repository.": "Questo token non vede nessun repository.",
+  "Loading your repositories…": "Carico i tuoi repository…",
+  "Milestones with a due date": "Milestone con una scadenza",
+  "Pull requests waiting for your review": "Pull request in attesa della tua revisione",
+  "Published releases": "Release pubblicate",
+  "Waiting for your review": "In attesa della tua revisione",
+  "Open on GitHub": "Apri su GitHub",
+  "This is read-only: open it on GitHub to change it": "È in sola lettura: aprilo su GitHub per modificarlo",
 };

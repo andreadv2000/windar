@@ -4,6 +4,7 @@ import { onMount } from "svelte";
 import ItemDetails from "./lib/components/app/ItemDetails.svelte";
 import NewItemSheet from "./lib/components/NewItemSheet.svelte";
 import { eventInput, taskInput } from "./lib/eventDraft";
+import { isLocked } from "./lib/github";
 import { errorText, t } from "./lib/i18n";
 import { listenToSettings } from "./lib/prefs.svelte";
 import { watchShape } from "./lib/shape";
@@ -54,7 +55,7 @@ async function find(): Promise<void> {
       // Overdue tasks are listed under today: look among every task the load returned.
       allTasks = [...data.tasks, ...data.undated];
       task = allTasks.find((t) => t.id === id) ?? null;
-      if (task) loadProjects().catch(() => {});
+      if (task && !isLocked(task)) loadProjects().catch(() => {});
     }
     if (!event && !task) error = t("This item is no longer available.");
   } catch (err) {
@@ -232,12 +233,13 @@ onMount(() => {
           ontoggle={toggle}
           onshowday={showDay}
           onclose={close}
-          onedit={startEditing}
-          ondelete={deleteTask}
-          onduplicate={duplicate}
+          onedit={isLocked(task) ? undefined : startEditing}
+          ondelete={isLocked(task) ? undefined : deleteTask}
+          onduplicate={isLocked(task) ? undefined : duplicate}
+          onopenlink={openLink}
           subtasks={allTasks.filter((t) => t.parentId === task?.id)}
           parent={allTasks.find((t) => t.id === task?.parentId)}
-          onaddsubtask={addSubtask}
+          onaddsubtask={isLocked(task) ? undefined : addSubtask}
           onopentask={(t) => (task = t)}
         />
         {/key}

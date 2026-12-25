@@ -1,8 +1,9 @@
 """Which calendars, Todoist projects and sections the widget shows: a choice kept on this PC only.
 
-Keys: "google:<calendarId>", "todoist:project:<id>", "todoist:section:<id>", "ics:<feedId>".
+Keys: "google:<calendarId>", "todoist:project:<id>", "todoist:section:<id>", "ics:<feedId>",
+"github:<owner>/<name>", "github-kind:<milestones, reviews or releases>".
 Only explicit choices are stored; anything else uses its default (Google: the calendars checked in
-Google Calendar; everything else: shown).
+Google Calendar; GitHub: only what was chosen; everything else: shown).
 """
 
 import json
@@ -56,6 +57,11 @@ class Visibility:
         with self._lock:
             self._choices[key] = shown
             self._save()
+
+    def chosen(self, prefix: str) -> list[str]:
+        """The keys with this start that the user turned on or off, in order."""
+        with self._lock:
+            return sorted(key for key in self._choices if key.startswith(prefix))
 
     def forget(self, key: str) -> None:
         """Drop a choice, e.g. for a removed calendar link."""

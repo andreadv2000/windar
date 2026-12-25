@@ -22,6 +22,7 @@ import {
   startOfYear,
 } from "date-fns";
 import { type DayTask, hour24, monthGrid, timeText, weekOptions } from "./dates";
+import { isRepository } from "./github";
 import { count, dateOrder, format, language, t } from "./i18n";
 import type { CalendarEvent, DateRange, Task } from "./types";
 
@@ -474,7 +475,7 @@ export function search(
         kind: "task" as const,
         id: t.id,
         title: t.content,
-        detail: "Todoist",
+        detail: isRepository(t.projectId) ? "GitHub" : "Todoist",
         when: t.dueTime ?? t.due ?? null,
       })),
   ];

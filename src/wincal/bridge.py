@@ -18,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 
 from .config import Language
 from .models import EMAIL, Answer, Event, EventTemplate, NewEvent, NewTask, PickedFile, Scope, Task
+from .services import github
 from .services.errors import Conflict, ServiceError
 from .services.google_auth import GoogleAuth
 from .services.ics import IcsService
@@ -34,7 +35,7 @@ log = logging.getLogger(__name__)
 
 Rect = dict[str, float]
 MAX_PICKED = 50
-SHOW_KEY_PREFIXES = ("google:", "todoist:project:", "todoist:section:", "ics:")
+SHOW_KEY_PREFIXES = ("google:", "todoist:project:", "todoist:section:", "ics:")  # and GitHub's: github.is_key
 MAX_KEY_LENGTH = 1024
 MAX_QUERY = 200
 MAX_SHOWN_KEYS = 1000
@@ -53,6 +54,9 @@ HELP_PAGES = {
     "google_help": "https://support.google.com/cloud/answer/15544987",
     "todoist_token": "https://app.todoist.com/app/settings/integrations/developer",
     "todoist_help": "https://www.todoist.com/help/articles/find-your-api-token-Jpzx9IIlB",
+    "github_token": "https://github.com/settings/personal-access-tokens/new",
+    "github_help": "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/"
+    "managing-your-personal-access-tokens",
     "outlook_calendar": "https://outlook.live.com/calendar/",
     "outlook_work": "https://outlook.office.com/calendar/",
     "outlook_help": "https://support.microsoft.com/en-US/Outlook/share-your-calendar-in-outlook-com",
@@ -110,6 +114,16 @@ def _known_zone(value: object) -> str:
     except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
         raise ValueError("Unknown time zone") from exc
     return zone
+
+
+def _show_keys(keys: list[str]) -> list[str]:
+    checked = [str(key) for key in keys]
+    if len(checked) > MAX_SHOWN_KEYS or not all(
+        len(key) <= MAX_KEY_LENGTH and (key.startswith(SHOW_KEY_PREFIXES) or github.is_key(key))
+        for key in checked
+    ):
+        raise ValueError("Unknown calendar")
+    return checked
 
 
 def _scope(value: object) -> Scope:
@@ -489,6 +503,20 @@ class Api:
         self._on_change(None)
         return {"ok": True}
 
+    def connect_github(self, token: str) -> dict[str, bool]:
+        """Also to replace a token that has ended: the chosen repositories stay."""
+        self._sync.connect_github(str(token))
+        self._on_change(None)
+        return {"ok": True}
+
+    def disconnect_github(self) -> None:
+        self._sync.disconnect_github()
+        self._on_change(None)
+
+    def github_repositories(self) -> list[dict[str, Any]]:
+        """Every repository to choose from, and whether each is shown."""
+        return _dumped(self._sync.github_repositories())
+
     def show_options(self) -> dict[str, Any]:
         """Per connected service: its calendars or projects (with sections) and whether each is shown."""
         options = self._sync.show_options()
@@ -503,13 +531,14 @@ class Api:
 
     def set_all_shown(self, keys: list[str], shown: bool) -> None:
         """Show or hide several at once (all of a service), with a single reload."""
-        checked = [str(key) for key in keys]
-        if len(checked) > MAX_SHOWN_KEYS or not all(
-            key.startswith(SHOW_KEY_PREFIXES) and len(key) <= MAX_KEY_LENGTH for key in checked
-        ):
-            raise ValueError("Unknown calendar")
-        for key in checked:
+        for key in _show_keys(keys):
             self._sync.set_shown(key, bool(shown))
+        self._on_change(None)
+
+    def forget_shown(self, keys: list[str]) -> None:
+        """Back to how they were before any choice: a GitHub repository is no longer one of the chosen."""
+        for key in _show_keys(keys):
+            self._sync.forget_shown(key)
         self._on_change(None)
 
     def _settings_service(self) -> SettingsService:
@@ -537,6 +566,7 @@ class Api:
                 "connected": self._google_auth.is_authorized(),
             },
             "todoist": {"connected": self._sync.todoist_connected()},
+            "github": {"connected": self._sync.github_connected()},
             "links": [f.model_dump(by_alias=True) for f in self._ics.feeds()] if self._ics else [],
             "accounts": _dumped(self._sync.account_statuses()),
         }
@@ -646,12 +676,12 @@ class Api:
         self._place_maximize_button(*box)
 
     def open_link(self, url: str) -> None:
-        """Open an event in Google Calendar's web app, or join a meeting of a known service; any other
-        address is refused."""
+        """Open an event in Google Calendar's web app or an item on GitHub, or join a meeting of a known
+        service; any other address is refused."""
         url = str(url)
-        in_calendar = url.startswith(GOOGLE_EVENT_PREFIX) and len(url) <= MAX_KEY_LENGTH
-        if not in_calendar and not is_meeting(url):
-            raise ValueError("Only Google Calendar and meeting links can be opened")
+        known = url.startswith((GOOGLE_EVENT_PREFIX, github.WEB_PREFIX)) and len(url) <= MAX_KEY_LENGTH
+        if not known and not is_meeting(url):
+            raise ValueError("Only Google Calendar, GitHub and meeting links can be opened")
         webbrowser.open(url)
 
     def open_help(self, topic: str) -> None:

@@ -76,6 +76,7 @@ You need 64-bit Windows 11. To remove Windar, use Windows Settings › Apps.
 | **Outlook.com, Microsoft 365** (beta) | Read and edit events, guests | An app registered in Microsoft Azure |
 | **Apple iCloud** (beta) | Read and edit events | An app-specific password |
 | **Todoist** | Read and edit tasks | Your API token |
+| **GitHub** (beta) | See milestones, releases and reviews asked of you, read only | A read-only access token |
 | **Moodle and any iCal link** | Read only | The calendar's link |
 
 [Connect your accounts](docs/connect-accounts.md) has the steps for each. The beta connections have been
@@ -85,7 +86,8 @@ tested with simulated services, not yet with real accounts.
 
 Windar has no server, no account of its own, no ads and no usage tracking. It talks directly to:
 
-- **the services you connect**, to read and change your calendars and tasks;
+- **the services you connect**, to read and change your calendars and tasks (GitHub: only to read, and only
+  the repositories you choose);
 - **OpenStreetMap**, with the text you typed, only when you search for a place;
 - **Open-Meteo**, only if you use the weather, with the city name as you type it, the app's language, the
   city's coordinates and your time zone, never your events;

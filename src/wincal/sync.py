@@ -36,14 +36,16 @@ from .models import (
     SourceStatus,
     Task,
 )
+from .services import github
 from .services.errors import AuthRequired, Conflict, Forbidden, ServiceError, ServiceUnavailable
 from .services.event_api import NO_ATTACHMENTS, NO_FREE_BUSY_HERE, Busy
+from .services.github import GitHubClient
 from .services.google_auth import GoogleAuth
 from .services.google_calendar import GoogleCalendarClient, Saved, local_midnight, new_event_id
 from .services.google_drive import GoogleDriveClient
 from .services.ics import CALENDAR_PREFIX, IcsService
 from .services.journal import Journal
-from .services.secrets import TODOIST_TOKEN, SecretStore
+from .services.secrets import GITHUB_TOKEN, TODOIST_TOKEN, SecretStore
 from .services.steps import Steps
 from .services.todoist import TodoistClient
 from .visibility import Visibility, google_key, ics_key, project_key, section_key
@@ -61,11 +63,13 @@ LINK_SEARCH_SPAN = timedelta(days=1830)
 HISTORY_KEPT = timedelta(minutes=10)
 """How long a search reuses the completed tasks it downloaded."""
 _NAMES = {"google": "Google Calendar", "todoist": "Todoist"}
+GITHUB_READ_ONLY = "Windar only reads from GitHub. Open it there to change it."
 OTHER_ACCOUNT = "An event cannot move to another account. Add it there and delete it here."
 type Listed = list[tuple[Calendar, bool]]
 """Calendars, and whether each is checked in its service."""
 TodoistFactory = Callable[[str], TodoistClient]
 GoogleFactory = Callable[[GoogleAuth], GoogleCalendarClient]
+GitHubFactory = Callable[[str], GitHubClient]
 DriveFactory = Callable[[GoogleAuth], GoogleDriveClient]
 
 
@@ -90,6 +94,7 @@ class SyncService:
         todoist_factory: TodoistFactory = TodoistClient,
         google_factory: GoogleFactory = _google_client,
         drive_factory: DriveFactory = _drive_client,
+        github_factory: GitHubFactory = GitHubClient,
         ics: IcsService | None = None,
         visibility: Visibility | None = None,
         accounts_file: Path | None = None,
@@ -107,12 +112,14 @@ class SyncService:
         )
         self.accounts = Accounts(first, secrets, accounts_file)
         self._todoist_factory = todoist_factory
+        self._github_factory = github_factory
         self._clock = clock
         # _fetch_lock: one refresh at a time. _lock: short cache read-modify-writes, never held over the
         # network, so a slow refresh does not block a task toggle.
         self._fetch_lock = threading.Lock()
         self._lock = threading.RLock()
         self._todoist_client: tuple[str, TodoistClient] | None = None
+        self._github_client: tuple[str, GitHubClient] | None = None
         # Changes made while a refresh is running, reapplied to its (older) result.
         self._recent_toggles: dict[str, bool] = {}
         self._recent_events: list[Event] = []
@@ -130,6 +137,9 @@ class SyncService:
             if self._todoist_client:
                 self._todoist_client[1].close_connection()
                 self._todoist_client = None
+            if self._github_client:
+                self._github_client[1].close_connection()
+                self._github_client = None
         self.accounts.close()
         if self._ics:
             self._ics.close_connection()
@@ -175,14 +185,20 @@ class SyncService:
 
         ics_offline, ics_calendars, ics_events = self._fetch_ics(start, end, previous, messages)
         offline |= ics_offline
-        calendars = [*calendars, *ics_calendars]
-        events = [*events, *ics_events]
+        github_offline, github_calendars, github_events, reviews = self._fetch_github(
+            start, end, previous, messages, signed_out
+        )
+        offline |= github_offline
+        calendars = [*calendars, *ics_calendars, *github_calendars]
+        events = [*events, *ics_events, *github_events]
 
         todoist_state, tasks = self._fetch_todoist(start, end)
         if todoist_state in ("error", "offline"):
             offline |= todoist_state == "offline"
             messages.append("Todoist unavailable")
-            tasks = [*previous.tasks, *previous.undated] if previous else []
+            known = [*previous.tasks, *previous.undated] if previous else []
+            tasks = [t for t in known if not github.is_github(t.id)]
+        tasks = [*tasks, *reviews]
 
         def public(state: str) -> ServiceState:
             return "error" if state == "offline" else state  # type: ignore[return-value]
@@ -232,6 +248,59 @@ class SyncService:
                 if previous:
                     events.extend(e for e in previous.events if e.calendar_id == feed.calendar.id)
         return offline, calendars, events
+
+    def _fetch_github(
+        self,
+        start: date,
+        end: date,
+        previous: Snapshot | None,
+        messages: list[str],
+        signed_out: list[str],
+    ) -> tuple[bool, list[Calendar], list[Event], list[Task]]:
+        """The chosen repositories as calendars, and the reviews asked of the user as tasks. What fails
+        keeps what was last known."""
+        client = self._github()
+        repositories = self._github_shown()
+        if client is None or not repositories:
+            return False, [], [], []
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            reading = [pool.submit(self._github_events, client, name) for name in repositories]
+            asked = pool.submit(client.reviews, repositories) if self._github_kind("reviews") else None
+        offline = False
+        ended = False
+        events: list[Event] = []
+        reviews: list[Task] = []
+        for name, answer in zip(repositories, reading, strict=True):
+            try:
+                events += [e for e in answer.result() if _in_days(e, start, end)]
+            except AuthRequired:
+                ended = True
+            except ServiceError as exc:
+                away = isinstance(exc, ServiceUnavailable)
+                offline |= away
+                log.warning("A GitHub repository could not be read: %s", exc)
+                _add_once(messages, "GitHub unavailable" if away else f"{name} unavailable")
+                old = previous.events if previous else []
+                events += [e for e in old if e.calendar_id == github.PREFIX + name]
+        try:
+            reviews = asked.result() if asked else []
+        except AuthRequired:
+            ended = True
+        except ServiceError as exc:
+            offline |= isinstance(exc, ServiceUnavailable)
+            log.warning("GitHub's reviews could not be read: %s", exc)
+            _add_once(messages, "GitHub unavailable")
+            shown = {github.PREFIX + name for name in repositories}
+            old_tasks = previous.undated if previous else []
+            reviews = [t for t in old_tasks if t.project_id in shown]
+        if ended:
+            signed_out.append("GitHub needs a new token")
+        return offline, [github.calendar_of(name) for name in repositories], events, reviews
+
+    def _github_events(self, client: GitHubClient, repository: str) -> list[Event]:
+        milestones = client.milestones(repository) if self._github_kind("milestones") else []
+        releases = client.releases(repository) if self._github_kind("releases") else []
+        return [*milestones, *releases]
 
     def _fetch_todoist(self, start: date, end: date) -> tuple[str, list[Task]]:
         if not self._config.todoist_enabled:
@@ -423,7 +492,54 @@ class SyncService:
             )
             for f in (self._ics.feeds() if self._ics else [])
         ]
-        return {"google": google, "todoist": todoist, "links": links, "accounts": others}
+        connected = self.github_connected()
+        kinds = [
+            ShowOption(key=github.KIND_PREFIX + kind, name=name, shown=self._github_kind(kind))
+            for kind, (name, _) in github.KINDS.items()
+        ]
+        return {
+            "google": google,
+            "todoist": todoist,
+            "links": links,
+            "accounts": others,
+            "github": [self._github_option(name) for name in self._github_chosen()] if connected else None,
+            "githubKinds": kinds if connected else None,
+        }
+
+    def _github_chosen(self) -> list[str]:
+        """The repositories the user picked, also those hidden for now."""
+        keys = self._visibility.chosen(github.PREFIX) if self._visibility else []
+        return [key.removeprefix(github.PREFIX) for key in keys if github.is_key(key)]
+
+    def _github_shown(self) -> list[str]:
+        return [name for name in self._github_chosen() if self._shown(github.PREFIX + name, False)]
+
+    def _github_kind(self, kind: github.Kind) -> bool:
+        return self._shown(github.KIND_PREFIX + kind, github.KINDS[kind][1])
+
+    def _github_option(self, repository: str) -> ShowOption:
+        key = github.PREFIX + repository
+        color = github.color_of(repository)
+        return ShowOption(key=key, name=repository, color=color, shown=self._shown(key, False))
+
+    def github_repositories(self) -> list[ShowOption]:
+        """Every repository to choose from: the chosen ones, then the others, the latest used first."""
+        client = self._github()
+        if client is None:
+            raise AuthRequired("GitHub is not connected")
+        try:
+            found = client.repositories()
+        except AuthRequired as exc:
+            raise AuthRequired("GitHub needs a new token") from exc
+        except ServiceError as exc:
+            log.warning("Could not list the GitHub repositories", exc_info=True)
+            raise ServiceError("GitHub unavailable") from exc
+        return [self._github_option(name) for name in dict.fromkeys([*self._github_chosen(), *found])]
+
+    def forget_shown(self, key: str) -> None:
+        """Undo the choice of showing or hiding it."""
+        if self._visibility is not None:
+            self._visibility.forget(key)
 
     def set_shown(self, key: str, shown: bool) -> None:
         if self._visibility is None:
@@ -440,6 +556,17 @@ class SyncService:
             if token and self._todoist_client is None:
                 self._todoist_client = (token, self._todoist_factory(token))
             return self._todoist_client[1] if self._todoist_client else None
+
+    def _github(self) -> GitHubClient | None:
+        """Like _todoist."""
+        token = self._secrets.get(GITHUB_TOKEN)
+        with self._lock:
+            if self._github_client and self._github_client[0] != token:
+                self._github_client[1].close_connection()
+                self._github_client = None
+            if token and self._github_client is None:
+                self._github_client = (token, self._github_factory(token))
+            return self._github_client[1] if self._github_client else None
 
     def _connected_todoist(self) -> TodoistClient:
         client = self._todoist()
@@ -477,12 +604,16 @@ class SyncService:
         if not matches(query):
             return SearchResult()
         unavailable: list[str] = []
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             accounts = pool.submit(self._search_accounts, query, unavailable)
             links = pool.submit(self._search_links, matches, unavailable)
             tasks = pool.submit(self._search_todoist, matches, unavailable)
+            from_github = pool.submit(self._search_github, matches, unavailable)
+        github_events, reviews = from_github.result()
         return SearchResult(
-            events=[*accounts.result(), *links.result()], tasks=tasks.result(), unavailable=unavailable
+            events=[*accounts.result(), *links.result(), *github_events],
+            tasks=[*tasks.result(), *reviews],
+            unavailable=unavailable,
         )
 
     def _search_accounts(self, query: str, unavailable: list[str]) -> list[Event]:
@@ -530,6 +661,24 @@ class SyncService:
                 continue
             found += [e for e in events if matches(e.title, e.location, e.description)]
         return found
+
+    def _search_github(
+        self, matches: Callable[..., bool], unavailable: list[str]
+    ) -> tuple[list[Event], list[Task]]:
+        client = self._github()
+        repositories = self._github_shown()
+        if client is None or not repositories:
+            return [], []
+        try:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                read = list(pool.map(lambda name: self._github_events(client, name), repositories))
+            reviews = client.reviews(repositories) if self._github_kind("reviews") else []
+        except ServiceError:
+            log.warning("GitHub could not be searched", exc_info=True)
+            unavailable.append("GitHub")
+            return [], []
+        events = [e for found in read for e in found if matches(e.title, e.calendar_name, e.description)]
+        return events, [t for t in reviews if matches(t.content)]
 
     def _search_todoist(self, matches: Callable[..., bool], unavailable: list[str]) -> list[Task]:
         client = self._todoist() if self._config.todoist_enabled else None
@@ -696,6 +845,8 @@ class SyncService:
 
     def _submit(self, change: Change, files: list[Path] | None = None) -> bool:
         """Send a change, after those waiting. Without a connection it joins them. True if sent."""
+        if github.is_github(change.item_id):
+            raise ServiceError(GITHUB_READ_ONLY)
         with self._write_lock:
             if change.service == "todoist":
                 self._connected_todoist()
@@ -980,7 +1131,9 @@ class SyncService:
     # ---- the cache ---------------------------------------------------------------------------------
 
     def _check_can_change(self, event_id: str) -> None:
-        """Calendars from iCal links are read-only."""
+        """Calendars from iCal links and GitHub are read-only."""
+        if github.is_github(event_id):
+            raise ServiceError(GITHUB_READ_ONLY)
         if _is_ics(event_id):
             raise ServiceError("Events of a calendar link cannot be changed")
 
@@ -1078,6 +1231,29 @@ class SyncService:
     def todoist_connected(self) -> bool:
         return self._secrets.get(TODOIST_TOKEN) is not None
 
+    def connect_github(self, token: str) -> None:
+        token = token.strip()
+        if not token:
+            raise AuthRequired("Empty GitHub token")
+        client = self._github_factory(token)
+        try:
+            client.check_token()
+        except AuthRequired as exc:
+            raise AuthRequired("GitHub did not accept this token") from exc
+        finally:
+            client.close_connection()
+        self._secrets.set(GITHUB_TOKEN, token)
+
+    def disconnect_github(self) -> None:
+        """The names of the chosen repositories go too: they can be private."""
+        self._secrets.delete(GITHUB_TOKEN)
+        if self._visibility:
+            for key in self._visibility.chosen(github.PREFIX):
+                self._visibility.forget(key)
+
+    def github_connected(self) -> bool:
+        return self._secrets.get(GITHUB_TOKEN) is not None
+
 
 def _new_event_ids(steps: Steps) -> dict[str, str]:
     """Deleted events that were made again: some services give them a new id."""
@@ -1094,7 +1270,10 @@ def _of_account(snapshot: Snapshot | None, account_id: str) -> tuple[list[Calend
         return [], []
 
     def ours(calendar_id: str) -> bool:
-        return not _is_ics(calendar_id) and account_id_of(calendar_id) == account_id
+        return (
+            not (_is_ics(calendar_id) or github.is_github(calendar_id))
+            and account_id_of(calendar_id) == account_id
+        )
 
     return (
         [c for c in snapshot.calendars if ours(c.id)],
@@ -1104,6 +1283,16 @@ def _of_account(snapshot: Snapshot | None, account_id: str) -> tuple[list[Calend
 
 def _is_ics(calendar_id: str) -> bool:
     return calendar_id.startswith(CALENDAR_PREFIX)
+
+
+def _in_days(event: Event, start: date, end: date) -> bool:
+    """For all-day events."""
+    return event.start < end and event.end > start
+
+
+def _add_once(messages: list[str], text: str) -> None:
+    if text not in messages:
+        messages.append(text)
 
 
 def _quoted(title: str) -> str:

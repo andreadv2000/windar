@@ -8,6 +8,7 @@ import {
   parse,
   startOfDay,
 } from "date-fns";
+import { isRepository } from "./github";
 import { count, format, formatInside, language, type Noun, t } from "./i18n";
 import type {
   Alert,
@@ -394,7 +395,7 @@ export function taskInput(task: Task): NewTaskInput {
     content: task.content,
     due: task.due,
     priority: task.priority,
-    projectId: task.projectId ?? undefined,
+    projectId: isRepository(task.projectId) ? undefined : (task.projectId ?? undefined),
     notes: task.description || undefined,
     dueTime: task.dueTime ? format(task.dueTime, TIME) : null,
     repeat: task.dueString ?? null,

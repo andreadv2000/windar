@@ -130,7 +130,7 @@ class Event(WireModel):
     """Minutes before the start at which to notify (all-day events: before midnight of the first day)."""
     calendar_name: str | None = None
     link: str | None = None
-    """The event in Google Calendar's web app."""
+    """The event in Google Calendar's web app, or on GitHub."""
     description: str | None = None
     recurring: bool = False
     """One occurrence of a repeating series."""
@@ -178,6 +178,10 @@ class Task(WireModel):
     """How it repeats, in Todoist's words ("every monday"), in the language it was written in."""
     duration_minutes: int | None = None
     """How long it takes, if known."""
+    link: str | None = None
+    """Its page on the web, for a pull request of GitHub."""
+    can_modify: bool = True
+    """False for what Windar only reads, from GitHub."""
     pending: bool = False
     """Changed here while offline: not sent yet."""
 
@@ -191,7 +195,8 @@ class Section(WireModel):
 
 
 class ShowOption(WireModel):
-    """Something the widget can show or hide: a calendar, a Todoist project or one of its sections."""
+    """Something the widget can show or hide: a calendar, a Todoist project or one of its sections,
+    a GitHub repository or what to show of them."""
 
     key: str
     name: str

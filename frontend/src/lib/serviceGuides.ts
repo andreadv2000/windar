@@ -208,6 +208,65 @@ export const SERVICES: Record<ServiceId, Service> = {
       },
     ],
   },
+  github: {
+    id: "github",
+    name: "GitHub",
+    heading: "Connect GitHub",
+    kind: "Milestones and reviews, read-only",
+    leaving:
+      "Disconnecting removes the token and the chosen repositories from this PC. Nothing changes on GitHub.",
+    intro:
+      "GitHub gives you a personal code, called an access token, that can only read. You make it once and paste it here.",
+    need: ["A GitHub account.", "About three minutes."],
+    access: [
+      "Read the milestones, releases and pull requests of the repositories you choose.",
+      "It cannot change anything on GitHub.",
+      "The token is kept in Windows Credential Manager.",
+    ],
+    trouble: [
+      {
+        problem: "A repository is not in the list",
+        fix: "A token sees the repositories of one owner: choose the organization as Resource owner to see its own. Forks and archived repositories are left out.",
+      },
+      {
+        problem: "Windar asks for a new token",
+        fix: "The old one has expired. Make another and paste it here: the repositories you chose stay.",
+      },
+      {
+        problem: "You only work on it as an outside collaborator",
+        fix: "GitHub does not let these tokens see an organization’s repositories you were invited to from outside.",
+      },
+    ],
+    help: { label: "GitHub’s own instructions", topic: "github_help" },
+    steps: [
+      {
+        title: "Open the page for a new token",
+        path: ["Your picture", "Settings", "Developer settings", "Fine-grained tokens"],
+        text: [
+          "The button goes straight there. Sign in if GitHub asks.",
+          "Write a name, such as Windar, and choose when the token expires.",
+        ],
+        links: [{ label: "Open GitHub", topic: "github_token" }],
+      },
+      {
+        title: "Choose what it can read",
+        path: ["Repository access", "Permissions", "Generate token"],
+        text: [
+          "Under Repository access choose All repositories, or only some of them.",
+          "Under Permissions add Pull requests, for milestones and reviews, and Contents, for releases. Leave both on Read-only.",
+          "Press Generate token and copy it: GitHub shows it only once.",
+        ],
+      },
+      {
+        title: "Paste the token into Windar",
+        text: [
+          "Click the field, press Ctrl+V, then Connect.",
+          "Then turn on the repositories you want to see. They all start off.",
+        ],
+        action: "token",
+      },
+    ],
+  },
   outlook: {
     id: "outlook",
     name: "Outlook.com",
@@ -551,5 +610,5 @@ export function guideOf(id: ServiceId, account: boolean): Service {
 export const SERVICE_IDS = Object.keys(SERVICES) as ServiceId[];
 
 export function isLinkService(id: ServiceId): id is LinkService {
-  return id !== "google" && id !== "todoist";
+  return id !== "google" && id !== "todoist" && id !== "github";
 }

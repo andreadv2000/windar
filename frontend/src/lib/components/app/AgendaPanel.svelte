@@ -5,6 +5,7 @@ import { type AgendaRow, agendaHeading, agendaRows, type GridItem, undatedTree }
 import { type DayTask, dayKey, indexAtOffset, priorityMark } from "../../dates";
 import { DRAG_PIXELS, type TaskDrag } from "../../drag";
 import type { Colored } from "../../eventColors";
+import { isLocked, taskPlace } from "../../github";
 import { t } from "../../i18n";
 import type { CalendarEvent, Task } from "../../types";
 import Segmented from "./Segmented.svelte";
@@ -106,7 +107,13 @@ let dropped = false;
 
 function carry(e: PointerEvent, task: Task): void {
   dropped = false;
-  if (e.button !== 0 || task.completed || (e.target as Element).closest(".check, .more, .dates")) return;
+  if (
+    e.button !== 0 ||
+    task.completed ||
+    isLocked(task) ||
+    (e.target as Element).closest(".check, .more, .dates")
+  )
+    return;
   carried = { task, x: e.clientX, y: e.clientY, started: false, over: null };
 }
 
@@ -147,13 +154,9 @@ function onkeydowncapture(e: KeyboardEvent): void {
 /** The quieter line under a title. */
 function about({ item, part, left }: AgendaRow): string {
   if (left) return t`Now, ${left} left`;
-  if (item.kind === "task") return taskPlace(item.task);
+  if (item.kind === "task") return taskPlace(item.task, projectName);
   const where = item.event.location || calendarName(item.event.calendarId);
   return [part, where].filter(Boolean).join(" · ");
-}
-
-function taskPlace(task: Task): string {
-  return (task.projectId && projectName(task.projectId)) || "Todoist";
 }
 
 // ---- scrolling, kept in step with the small calendar ----
@@ -229,6 +232,17 @@ function reportVisibleDay(): void {
   </div>
 
   {#snippet check(task: Task)}
+    {#if isLocked(task)}
+      <span class="review" title={t("Waiting for your review")}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"
+          ><circle cx="4" cy="3.500" r="1.700" /><circle cx="4" cy="12.500" r="1.700" /><circle
+            cx="12"
+            cy="12.500"
+            r="1.700"
+          /><path d="M4 5.200v5.600M12 10.800V6.500a2 2 0 0 0-2-2H8M9.500 2.800 7.800 4.500l1.700 1.700" /></svg
+        >
+      </span>
+    {:else}
     <button
       class="check"
       role="checkbox"
@@ -238,6 +252,7 @@ function reportVisibleDay(): void {
     >
       {#if task.completed}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 6.5 2.5 2.5 4.5-5" /></svg>{/if}
     </button>
+    {/if}
   {/snippet}
 
   {#snippet taskTitle(task: Task)}
@@ -269,9 +284,16 @@ function reportVisibleDay(): void {
             >
               <div class="line">
                 {@render check(task)}
-                <button class="text" aria-expanded={open} onclick={(e) => (e.detail > 0 && dropped) || (picked = open ? null : task.id)}>
+                <button
+                  class="text"
+                  aria-expanded={isLocked(task) ? undefined : open}
+                  onclick={(e) => {
+                    if (isLocked(task)) ontask(task, e.currentTarget, today);
+                    else if (!(e.detail > 0 && dropped)) picked = open ? null : task.id;
+                  }}
+                >
                   {@render taskTitle(task)}
-                  <span class="about">{taskPlace(task)}</span>
+                  <span class="about">{taskPlace(task, projectName)}</span>
                 </button>
                 {#if open}
                   <button class="more" aria-label={t("Details")} title={t("Details")} onclick={(e) => ontask(task, e.currentTarget, today)}>
@@ -392,6 +414,21 @@ function reportVisibleDay(): void {
     position: relative; /* offsetTop of the days is measured against this */
   }
   .agenda::-webkit-scrollbar-track,
+  .review {
+    width: 18px;
+    flex-shrink: 0;
+    color: var(--text-dim);
+  }
+  .review svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .undated::-webkit-scrollbar-track {
     margin-bottom: var(--corner, 0);
   }

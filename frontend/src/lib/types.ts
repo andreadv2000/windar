@@ -29,7 +29,7 @@ export interface CalendarEvent {
   end: Date;
   allDay: boolean;
   responseStatus: ResponseStatus;
-  /** The event in Google Calendar's web app. */
+  /** The event in Google Calendar's web app, or on GitHub. */
   link?: string | null;
   /** Minutes before the start at which the app notifies. */
   reminders?: number[];
@@ -76,6 +76,10 @@ export interface Task {
   recurring?: boolean;
   /** How it repeats, in Todoist's words ("every monday"). */
   dueString?: string | null;
+  /** Its page on the web, for a pull request of GitHub. */
+  link?: string | null;
+  /** False for what Windar only reads, from GitHub. */
+  canModify?: boolean;
   /** Changed offline: not sent yet. */
   pending?: boolean;
 }
@@ -249,7 +253,7 @@ export interface CalendarLink {
 
 /** Services Windar reads through an iCal link; "link" is any other one. */
 export type LinkService = "outlook" | "icloud" | "moodle" | "link";
-export type ServiceId = "google" | "todoist" | LinkService;
+export type ServiceId = "google" | "todoist" | "github" | LinkService;
 
 /** A calendar account Windar is signed in to, and can write to. */
 export interface CalendarAccount {
@@ -265,6 +269,7 @@ export interface CalendarAccount {
 export interface ConnectionStatus {
   google: { configured: boolean; connected: boolean };
   todoist: { connected: boolean };
+  github: { connected: boolean };
   links: CalendarLink[];
   accounts: CalendarAccount[];
 }
@@ -280,6 +285,8 @@ export type HelpTopic =
   | "google_help"
   | "todoist_token"
   | "todoist_help"
+  | "github_token"
+  | "github_help"
   | "outlook_calendar"
   | "outlook_work"
   | "outlook_help"
@@ -297,9 +304,10 @@ export type HelpTopic =
   | "open_meteo"
   | "weather_licence";
 
-/** Something the widget can show or hide: a calendar, a Todoist project or one of its sections. */
+/** Something the widget can show or hide: a calendar, a Todoist project or section, a GitHub repository. */
 export interface ShowOption {
-  /** "google:<id>", "todoist:project:<id>", "todoist:section:<id>" or "ics:<id>". */
+  /** "google:<id>", "todoist:project:<id>", "todoist:section:<id>", "ics:<id>", "github:<repository>"
+   * or "github-kind:<what>". */
   key: string;
   name: string;
   color: string | null;
@@ -318,6 +326,10 @@ export interface ShowOptions {
   links: ShowOption[];
   /** Calendars of the Outlook and iCloud accounts. */
   accounts: ShowOption[];
+  /** The repositories chosen on GitHub, also those hidden for now. */
+  github: ShowOption[] | null;
+  /** What to show of them: milestones, reviews, releases. */
+  githubKinds: ShowOption[] | null;
 }
 
 /** A rounded rectangle of the window shape, in physical pixels. */
@@ -557,6 +569,8 @@ export interface DataSource {
   setShown(key: string, shown: boolean): Promise<void>;
   /** Several at once, with one reload. */
   setAllShown(keys: string[], shown: boolean): Promise<void>;
+  /** As if they had never been turned on or off: a repository is no longer one of the chosen. */
+  forgetShown(keys: string[]): Promise<void>;
   /** Opens a file dialog for the OAuth client file; false if cancelled. */
   chooseGoogleClientFile(another: boolean): Promise<boolean>;
   /** Opens the browser for Google consent; resolves once signed in. `another`: beside those connected. */
@@ -570,6 +584,11 @@ export interface DataSource {
   disconnectAccount(accountId: string): Promise<void>;
   connectTodoist(token: string): Promise<void>;
   disconnectTodoist(): Promise<void>;
+  /** Also with a new token: the chosen repositories stay. */
+  connectGitHub(token: string): Promise<void>;
+  disconnectGitHub(): Promise<void>;
+  /** Every repository to choose from, and whether each is shown. */
+  githubRepositories(): Promise<ShowOption[]>;
   addCalendarLink(name: string, url: string, color: string, service: LinkService): Promise<CalendarLink>;
   removeCalendarLink(id: string): Promise<void>;
   openHelp(topic: HelpTopic): Promise<void>;
@@ -604,6 +623,6 @@ export interface DataSource {
   windowControl?(action: WindowAction): Promise<void>;
   /** Main window: where the Maximize button is, for the Snap layouts of Windows. */
   placeMaximizeButton?(left: number, top: number, right: number, bottom: number): Promise<void>;
-  /** Opens a page in the default browser (only Google Calendar events and known meeting services). */
+  /** Opens a page in the default browser (only Google Calendar events, GitHub and known meeting services). */
   openLink?(url: string): Promise<void>;
 }

@@ -22,6 +22,10 @@ export const ITALIAN_MESSAGES: Record<string, string> = {
   "This series has a change waiting to be sent. Change it again once you are back online.":
     "Questa serie ha una modifica in attesa di essere inviata. Modificala di nuovo quando torni in linea.",
   "{} needs you to sign in again": "{}: accedi di nuovo",
+  "GitHub needs a new token": "GitHub: serve un nuovo token",
+  "GitHub did not accept this token": "GitHub non ha accettato questo token",
+  "Windar only reads from GitHub. Open it there to change it.":
+    "Windar legge soltanto da GitHub. Aprilo lì per modificarlo.",
   "An event cannot move to another account. Add it there and delete it here.":
     "Un evento non può passare a un altro account. Aggiungilo lì ed eliminalo qui.",
   "Windar cannot move an event to another calendar of this account. Add it there and delete it here.":

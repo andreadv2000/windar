@@ -44,6 +44,17 @@ const PROJECTS: Project[] = [
   { id: "home", name: "Home", color: "#369307", isInbox: false },
 ];
 
+const REPOSITORIES = [
+  { name: "anna/windar", color: "#8250df" },
+  { name: "anna/thesis", color: "#1a7f37" },
+  { name: "photo-club/website", color: "#0969da" },
+];
+const GITHUB_KINDS = [
+  { key: "github-kind:milestones", name: "Milestones with a due date" },
+  { key: "github-kind:reviews", name: "Pull requests waiting for your review" },
+  { key: "github-kind:releases", name: "Published releases" },
+];
+
 /** Fake data for developing the UI in a browser, before the Python backend exists. */
 
 const CALENDARS: Calendar[] = [
@@ -357,16 +368,21 @@ export class MockSource implements DataSource {
     const tasks = this.data.tasks
       .filter((t) => !this.hidden.has(`todoist:project:${t.projectId}`))
       .map((t) => ({ ...t }));
+    const github = this.github(range);
     return {
       calendars: [
         ...CALENDARS,
         ...this.connections.accounts
           .filter((a) => a.id !== "google")
           .map((a) => ({ id: `${a.id}:c`, name: a.name, color: "#33bab1", canWrite: true })),
-      ].filter((c) => !this.hidden.has(`google:${c.id}`)),
-      events: this.events(range).filter((e) => !this.hidden.has(`google:${e.calendarId}`)),
+      ]
+        .filter((c) => !this.hidden.has(`google:${c.id}`))
+        .concat(github.calendars),
+      events: this.events(range)
+        .filter((e) => !this.hidden.has(`google:${e.calendarId}`))
+        .concat(github.events),
       tasks: tasks.filter((t) => t.due),
-      undated: tasks.filter((t) => !t.due && !t.completed),
+      undated: tasks.filter((t) => !t.due && !t.completed).concat(github.undated),
       status: {
         google: "ok",
         todoist: "ok",
@@ -623,6 +639,7 @@ export class MockSource implements DataSource {
   private connections: ConnectionStatus = {
     google: { configured: false, connected: false },
     todoist: { connected: true },
+    github: { connected: false },
     links: [],
     accounts: [],
   };
@@ -638,7 +655,45 @@ export class MockSource implements DataSource {
     accounts.push({ id: first ? "google" : `${service}-${number}`, service, name, connected: true });
   }
 
-  private hidden = new Set<string>(["google:concerts"]);
+  private hidden = new Set<string>(["google:concerts", "github-kind:releases"]);
+  /** The repositories ticked, and whether each is shown. */
+  private repositories = new Map<string, boolean>();
+
+  private repository = (key: string): ShowOption => {
+    const { name, color } = REPOSITORIES.find((r) => key === `github:${r.name}`) ?? REPOSITORIES[0];
+    return { key, name, color, shown: this.repositories.get(key) ?? false, children: [] };
+  };
+
+  private github(range: DateRange): Pick<WidgetData, "calendars" | "events" | "undated"> {
+    const shown = [...this.repositories.keys()].map(this.repository).filter((r) => r.shown);
+    const due = addDays(startOfDay(new Date()), 2);
+    const milestones = this.hidden.has("github-kind:milestones") || due < range.start || due >= range.end;
+    const reviews = this.hidden.has("github-kind:reviews");
+    return {
+      calendars: shown.map((r) => ({ id: r.key, name: r.name, color: r.color ?? "", canWrite: false })),
+      events: (milestones ? [] : shown).map((r) => ({
+        id: `${r.key}:milestone:1`,
+        calendarId: r.key,
+        title: "Version 1.0",
+        start: due,
+        end: addDays(due, 1),
+        allDay: true,
+        responseStatus: "accepted",
+        canModify: false,
+        link: `https://github.com/${r.name}/milestone/1`,
+        description: "Everything for the first release.",
+      })),
+      undated: (reviews ? [] : shown).map((r) => ({
+        id: `${r.key}:pull:7`,
+        content: "Make the installer smaller",
+        completed: false,
+        priority: 1,
+        projectId: r.key,
+        canModify: false,
+        link: `https://github.com/${r.name}/pull/7`,
+      })),
+    };
+  }
 
   async showOptions(): Promise<ShowOptions> {
     const option = (
@@ -678,16 +733,42 @@ export class MockSource implements DataSource {
           )
         : null,
       links: this.connections.links.map((l) => option(`ics:${l.id}`, l.name, l.color)),
+      github: this.connections.github.connected ? [...this.repositories.keys()].map(this.repository) : null,
+      githubKinds: this.connections.github.connected
+        ? GITHUB_KINDS.map((k) => option(k.key, k.name, null))
+        : null,
     };
   }
 
   async setShown(key: string, shown: boolean): Promise<void> {
-    if (shown) this.hidden.delete(key);
+    if (key.startsWith("github:")) this.repositories.set(key, shown);
+    else if (shown) this.hidden.delete(key);
     else this.hidden.add(key);
   }
 
   async setAllShown(keys: string[], shown: boolean): Promise<void> {
     for (const key of keys) await this.setShown(key, shown);
+  }
+
+  async forgetShown(keys: string[]): Promise<void> {
+    for (const key of keys) {
+      this.hidden.delete(key);
+      this.repositories.delete(key);
+    }
+  }
+
+  async connectGitHub(token: string): Promise<void> {
+    if (token.trim().length < 10) throw new Error("GitHub did not accept this token");
+    this.connections.github.connected = true;
+  }
+
+  async disconnectGitHub(): Promise<void> {
+    this.connections.github.connected = false;
+    this.repositories.clear();
+  }
+
+  async githubRepositories(): Promise<ShowOption[]> {
+    return REPOSITORIES.map((r) => this.repository(`github:${r.name}`));
   }
 
   async chooseGoogleClientFile(): Promise<boolean> {

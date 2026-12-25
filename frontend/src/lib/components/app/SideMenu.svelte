@@ -35,7 +35,7 @@ let saving = 0;
 let refreshing = $state(false);
 let turns = $state(0);
 
-const all = $derived(lists ? [...lists.calendars, ...lists.projects] : []);
+const all = $derived(lists ? [...lists.calendars, ...lists.projects, ...lists.repositories] : []);
 const shown = $derived(all.filter((o) => o.shown).length);
 const counts = $derived(open ? countItems(app.events, app.tasks, app.range) : new Map<string, number>());
 
@@ -49,7 +49,7 @@ async function refreshLists(): Promise<void> {
     if (saving === 0) lists = menuLists(options, lists, app.status?.offline ?? false);
   } catch (err) {
     console.warn("calendars not listed", err);
-    lists ??= { calendars: [], projects: [] };
+    lists ??= { calendars: [], projects: [], repositories: [] };
   }
 }
 
@@ -161,6 +161,10 @@ function onkeydown(e: KeyboardEvent): void {
         {#if lists.projects.length}
           <h3 class="enter" style:--i={Math.min(lists.calendars.length, 12)}>Todoist</h3>
           {#each lists.projects as option, i (option.key)}{@render row(option, (lists?.calendars.length ?? 0) + i)}{/each}
+        {/if}
+        {#if lists.repositories.length}
+          <h3 class="enter" style:--i={12}>GitHub</h3>
+          {#each lists.repositories as option (option.key)}{@render row(option, 12)}{/each}
         {/if}
       </div>
       {#if all.length === 0}

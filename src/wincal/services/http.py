@@ -20,7 +20,8 @@ from .errors import (
 log = logging.getLogger(__name__)
 
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
-_RATE_LIMITED = ("rateLimitExceeded", "userRateLimitExceeded")  # Google sends these as 403
+# Sent with a 403: by Google, then by GitHub ("API rate limit exceeded", "a secondary rate limit").
+_RATE_LIMITED = ("rateLimitExceeded", "userRateLimitExceeded", "rate limit")
 
 
 def send(client: httpx.Client, method: str, url: str, **kwargs: Any) -> httpx.Response:  # noqa: ANN401

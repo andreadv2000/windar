@@ -9,6 +9,7 @@ steps, with links to the right pages. This page has the same steps, with more ba
 - [Outlook.com and Microsoft 365](#outlookcom-and-microsoft-365)
 - [Apple iCloud](#apple-icloud)
 - [Todoist](#todoist)
+- [GitHub](#github)
 - [Calendar links (iCal): Moodle, timetables and others](#calendar-links-ical-moodle-timetables-and-others)
 - [More than one account](#more-than-one-account)
 - [Photo scan with Claude (optional)](#photo-scan-with-claude-optional)
@@ -79,6 +80,32 @@ event, attach files or move it to another calendar.
 
 Copy your API token from Todoist > Settings > Integrations > Developer, paste it at the end of the
 **Todoist** guide and press **Connect**. You can also run `uv run wincal --connect-todoist`.
+
+## GitHub
+
+Windar only reads from GitHub, with a fine-grained access token:
+
+1. On GitHub open [a new fine-grained token](https://github.com/settings/personal-access-tokens/new). Give it
+   a name and an expiration.
+2. Under **Repository access** choose all your repositories, or only some of them.
+3. Under **Permissions** add **Pull requests** (for milestones and reviews) and **Contents** (for releases),
+   both **Read-only**.
+4. Press **Generate token**, copy it, paste it at the end of the **GitHub** guide and press **Connect**.
+
+Then choose in **My calendars** what to show and turn on the repositories. They all start off, and nothing is
+read from those that are off. Forks and archived repositories are not listed.
+
+| What | Where it appears | At first |
+|---|---|---|
+| Open milestones with a due date | All day, on the due date | On |
+| Open pull requests waiting for your review | Among the tasks without a date | On |
+| Published releases (about the latest 1,000 of each repository) | All day, on the day they came out | Off |
+
+- A token sees the repositories of one owner. For those of an organization choose it as **Resource owner**; it
+  may have to approve the token. Windar keeps one token at a time.
+- These tokens do not see the repositories of an organization you only work with as an outside collaborator.
+- When the token expires, press **Use a new token** in **My calendars**: your repositories stay chosen. **Disconnect**
+  removes the token, kept in Credential Manager, and the choice.
 
 ## Calendar links (iCal): Moodle, timetables and others
 

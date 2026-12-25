@@ -47,6 +47,7 @@ import StatusBanner from "./lib/components/StatusBanner.svelte";
 import { dayKey, dayLabel, daysInRange } from "./lib/dates";
 import type { Drop, GridPoint } from "./lib/drag";
 import { type Editing, movedEvent, taskInput } from "./lib/eventDraft";
+import { isLocked } from "./lib/github";
 import { count, errorText, t } from "./lib/i18n";
 import { listenToSettings, prefs } from "./lib/prefs.svelte";
 import { guideOf } from "./lib/serviceGuides";
@@ -433,7 +434,15 @@ function current(item: { kind: "event" | "task"; id: string } | null): Copied | 
   return found ? { kind: "task", task: found } : null;
 }
 
+/** Says so when it is something of GitHub, which cannot be changed or copied here. */
+function refused(item: Copied): boolean {
+  if (item.kind === "event" || !isLocked(item.task)) return false;
+  app.say(t("This is read-only: open it on GitHub to change it"));
+  return true;
+}
+
 function copy(item: Copied): void {
+  if (refused(item)) return;
   app.clipboard = $state.snapshot(item) as Copied;
   app.say(t`Copied “${item.kind === "event" ? item.event.title : item.task.content}”`);
 }
@@ -444,6 +453,7 @@ function paste(at: GridPoint | null): void {
 }
 
 function edit(item: Copied): void {
+  if (refused(item)) return;
   open = null;
   editItem = item;
 }
@@ -470,6 +480,7 @@ function ask(
 }
 
 function remove(item: Copied): void {
+  if (refused(item)) return;
   open = null;
   if (item.kind === "event") {
     const { event } = item;
@@ -522,6 +533,12 @@ function itemMenu(e: MouseEvent, item: GridItem, at: GridPoint | null = null): v
   } else {
     const { task } = item;
     selected = { kind: "task", id: task.id };
+    const { link } = task;
+    if (isLocked(task)) {
+      if (link) items.push({ label: t("Open on GitHub"), action: () => app.openLink(link) });
+      menu = { x: e.clientX, y: e.clientY, label: t("Item"), items };
+      return;
+    }
     items.push(
       { label: task.completed ? t("Reopen") : t("Complete"), action: () => app.toggleTask(task.id) },
       { label: t("Edit"), action: () => edit(item) },
@@ -602,7 +619,7 @@ function useShortcut(id: WindowShortcut, e: KeyboardEvent, target: HTMLElement):
     if (e.repeat) return; // held down: once is enough
     if (id === "app-print") print();
     else if (id === "app-refresh") app.load(true);
-    else if (item) app.copyTo(item);
+    else if (item && !refused(item)) app.copyTo(item);
   } else app.setMode(id.slice("app-".length) as ViewMode);
 }
 
@@ -988,25 +1005,29 @@ onMount(() => {
       ontoggle={(id) => app.toggleTask(id)}
       onshowday={(day) => showDay(day)}
       onclose={() => (open = null)}
-      onedit={() => {
-        editItem = { kind: "task", task };
-        open = null;
-      }}
-      ondelete={async () => {
-        await app.deleteTask(task.id);
-        open = null;
-      }}
+      onopenlink={(url) => app.openLink(url)}
+      onedit={isLocked(task) ? undefined : () => edit({ kind: "task", task })}
+      ondelete={isLocked(task)
+        ? undefined
+        : async () => {
+            await app.deleteTask(task.id);
+            open = null;
+          }}
       subtasks={app.subtasks(task.id)}
       parent={task.parentId ? app.findTask(task.parentId) : undefined}
-      onaddsubtask={async (content) => {
-        const parent = { parentId: task.id, projectId: task.projectId ?? undefined };
-        await app.createTask({ content, priority: 1, ...parent }, t("Subtask added"));
-      }}
+      onaddsubtask={isLocked(task)
+        ? undefined
+        : async (content) => {
+            const parent = { parentId: task.id, projectId: task.projectId ?? undefined };
+            await app.createTask({ content, priority: 1, ...parent }, t("Subtask added"));
+          }}
       onopentask={(t) => (open = { kind: "task", task: t, anchor })}
-      onduplicate={() => {
-        open = null;
-        app.copyTo({ kind: "task", task });
-      }}
+      onduplicate={isLocked(task)
+        ? undefined
+        : () => {
+            open = null;
+            app.copyTo({ kind: "task", task });
+          }}
     />
     {/key}
   </Popover>

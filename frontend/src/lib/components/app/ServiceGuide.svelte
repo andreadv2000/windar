@@ -138,9 +138,15 @@ const connectAccount = (e: SubmitEvent) => {
   });
 };
 
-const connectTodoist = (e: SubmitEvent) => {
+const connectWithToken = (e: SubmitEvent) => {
   e.preventDefault();
   return run(async () => {
+    if (service.id === "github") {
+      await change((s) => s.connectGitHub(token));
+      token = "";
+      await celebrate(t`${service.name} is connected`, async () => t("Now choose the repositories to show."));
+      return;
+    }
     await change((s) => s.connectTodoist(token));
     token = "";
     await celebrate(t("Todoist is connected"), async () =>
@@ -287,11 +293,11 @@ function focusOnMount(node: HTMLElement): void {
                     </div>
                   </form>
                 {:else if step.action === "token"}
-                  <form class="inline" onsubmit={connectTodoist}>
+                  <form class="inline" onsubmit={connectWithToken}>
                     <input
                       type="password"
-                      placeholder={t("Paste your API token")}
-                      aria-label={t("Todoist API token")}
+                      placeholder={service.id === "github" ? t("Paste your access token") : t("Paste your API token")}
+                      aria-label={service.id === "github" ? t("GitHub access token") : t("Todoist API token")}
                       autocomplete="off"
                       bind:value={token}
                     />

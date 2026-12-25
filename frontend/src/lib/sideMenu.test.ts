@@ -28,28 +28,40 @@ describe("menuLists", () => {
   const google = [option("google:a", "google")];
   const accounts: ShowOption[] = [];
   const links = [option("ics:b")];
-  const before = { calendars: [...google, option("ics:old")], projects: [option("todoist:project:p")] };
+  const before = {
+    calendars: [...google, option("ics:old")],
+    projects: [option("todoist:project:p")],
+    repositories: [],
+  };
 
   it("puts calendar links after Google's calendars", () => {
-    expect(menuLists({ google, todoist: null, links, accounts }, null, false)).toEqual({
+    expect(
+      menuLists({ google, todoist: null, links, accounts, github: null, githubKinds: null }, null, false),
+    ).toEqual({
       calendars: [...google, ...links],
       projects: [],
+      repositories: [],
     });
   });
 
   it("keeps what was known while offline, but not after disconnecting", () => {
-    const none = { google: null, todoist: null, links, accounts };
+    const none = { google: null, todoist: null, links, accounts, github: null, githubKinds: null };
     expect(menuLists(none, before, true)).toEqual({
       calendars: [...google, ...links],
       projects: before.projects,
+      repositories: [],
     });
-    expect(menuLists(none, before, false)).toEqual({ calendars: links, projects: [] });
+    expect(menuLists(none, before, false)).toEqual({
+      calendars: links,
+      projects: [],
+      repositories: [],
+    });
   });
 
   it("keeps only the calendars of the account that did not answer", () => {
     const outlook = [option("google:microsoft-1:c", "microsoft-1")];
-    const known = { calendars: [...google, ...outlook], projects: [] };
-    const answer = { google, todoist: null, links: [], accounts };
+    const known = { calendars: [...google, ...outlook], projects: [], repositories: [] };
+    const answer = { google, todoist: null, links: [], accounts, github: null, githubKinds: null };
     expect(menuLists(answer, known, true).calendars).toEqual([...google, ...outlook]);
   });
 });
@@ -60,6 +72,7 @@ it("counts a service once, however many links it has", () => {
     connectedServices({
       google: { configured: true, connected: true },
       todoist: { connected: false },
+      github: { connected: true },
       links: [link("outlook"), link("outlook"), link("moodle")],
       accounts: [
         { id: "google", service: "google", name: "a", connected: true },
@@ -68,7 +81,7 @@ it("counts a service once, however many links it has", () => {
         { id: "icloud-1", service: "icloud", name: "d", connected: false },
       ],
     }),
-  ).toBe(3);
+  ).toBe(4);
 });
 
 it("says how fresh the data is", () => {

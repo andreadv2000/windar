@@ -33,7 +33,8 @@ export type Noun = keyof typeof ITALIAN_NOUNS;
 /** "1 event", "3 events". */
 export function count(n: number, noun: Noun): string {
   if (language() === "it") return `${n} ${ITALIAN_NOUNS[noun][n === 1 ? 0 : 1]}`;
-  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+  if (n === 1) return `1 ${noun}`;
+  return `${n} ${noun.endsWith("ory") ? `${noun.slice(0, -1)}ies` : `${noun}s`}`;
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

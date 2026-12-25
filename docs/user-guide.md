@@ -65,14 +65,17 @@ from Windows Settings › Apps, your cache and sign-ins are kept for a later rei
   changed elsewhere meanwhile, the change is not made and a red line says so. Undoing a change already sent
   needs the connection.
 - **My calendars** shows or hides each calendar, Todoist project and section, in both windows, and adds
-  calendars.
+  calendars. Each account is a row that names what it shows: click it for the switches. For GitHub, turn on
+  the repositories to show.
+- **GitHub** items are read only: open one, then **Open on GitHub** to act on it. See
+  [how to connect it](connect-accounts.md#github).
 - **The keyboard** works in every view: the down arrow enters the calendar, the arrows move between days and
   their events, Enter opens one and Space completes a task. Screen readers hear each day and event by name.
 - **From anywhere in Windows:** Ctrl+Alt+N starts a new event while you use other programs (other keys, or
   none, in Settings). Right-click Windar on the taskbar for a new event, a new task or today. Double-click
   an `.ics` file to pick which of its events to add, and to which calendar. The last two need the installed
   Windar, and Windows may ask first which app opens `.ics` files.
-- **The menu** at the top left shows or hides each calendar and Todoist project with a click, with the number
+- **The menu** at the top left shows or hides each calendar, Todoist project and chosen GitHub repository with a click, with the number
   of its events and open tasks in what is on screen. It also has the theme, **My calendars**, **Settings**, and
   when Windar last refreshed, with a button to do it now.
 - **Settings** (in the menu at the top left) has the light or dark theme (or the same as Windows), Windar's

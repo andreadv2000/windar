@@ -7,6 +7,7 @@ describe("service guides", () => {
     expect(last).toEqual({
       google: "signin",
       todoist: "token",
+      github: "token",
       outlook: "link",
       icloud: "link",
       moodle: "link",

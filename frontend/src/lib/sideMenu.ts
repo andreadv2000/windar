@@ -1,6 +1,7 @@
 /** What the side menu says: the calendars with a switch, how full they are, and how fresh the data is. */
 import { differenceInMinutes } from "date-fns";
 import { timeText } from "./dates";
+import { isRepository } from "./github";
 import { count, format, t } from "./i18n";
 import type {
   CalendarEvent,
@@ -17,13 +18,17 @@ import type {
 export const eventKeys = (event: CalendarEvent): string[] => [
   `google:${event.calendarId}`,
   `ics:${event.calendarId}`,
+  ...(isRepository(event.calendarId) ? [event.calendarId] : []),
 ];
-export const taskKey = (task: Task): string => `todoist:project:${task.projectId}`;
+export const taskKey = (task: Task): string =>
+  isRepository(task.projectId) ? task.projectId : `todoist:project:${task.projectId}`;
 
 export interface MenuLists {
   calendars: ShowOption[];
   /** Todoist's; what is chosen inside them (sections) stays as it is. */
   projects: ShowOption[];
+  /** The ones chosen on GitHub. */
+  repositories: ShowOption[];
 }
 
 /** `before`: what was known, for a service that cannot be reached right now. */
@@ -38,6 +43,7 @@ export function menuLists(options: ShowOptions, before: MenuLists | null, offlin
   return {
     calendars: [...signedIn, ...options.links],
     projects: options.todoist ?? (offline ? (before?.projects ?? []) : []),
+    repositories: options.github ?? [],
   };
 }
 
@@ -62,7 +68,7 @@ export function connectedServices(status: ConnectionStatus): number {
   const names = new Set<string>(status.links.map((l) => l.service));
   for (const { service, connected } of status.accounts)
     if (connected) names.add(service === "microsoft" ? "outlook" : service);
-  return names.size + Number(status.todoist.connected);
+  return names.size + Number(status.todoist.connected) + Number(status.github.connected);
 }
 
 /** "Updated 3 minutes ago"; the time once it is more than an hour. */

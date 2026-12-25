@@ -37,7 +37,7 @@ def log_file(tmp_path: Path) -> Iterator[Path]:
         f"webcal://host.example/{SECRET}.ics",
         f"Authorization: Bearer {SECRET}",
         f"{{'refresh_token': '{SECRET}', 'error': 'x'}}",
-        f"ya29.{SECRET} 1//{SECRET} GOCSPX-{SECRET} sk-ant-{SECRET}",
+        f"ya29.{SECRET} 1//{SECRET} GOCSPX-{SECRET} sk-ant-{SECRET} ghp_{SECRET} github_pat_{SECRET}",
         f"{SECRET}@example.com and {SECRET}%40example.com",
         f"  Input should be a date [type=date, input_value='{SECRET}, x', input_type=str]",
         f"ValueError: Expected a date, got '{SECRET}'",

@@ -145,3 +145,12 @@ describe("dates", () => {
     );
   });
 });
+
+it("makes the English plural of nouns in -y", () => {
+  prefs.language = "en";
+  expect([count(1, "repository"), count(2, "repository"), count(2, "day")]).toEqual([
+    "1 repository",
+    "2 repositories",
+    "2 days",
+  ]);
+});

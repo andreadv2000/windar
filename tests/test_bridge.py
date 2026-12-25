@@ -109,6 +109,10 @@ def test_only_public_methods_are_exposed(api: tuple[Api, Env]) -> None:
         "delete_task",
         "connect_google",
         "connect_todoist",
+        "connect_github",
+        "disconnect_github",
+        "github_repositories",
+        "forget_shown",
         "set_shape",
         "create_task",
         "todoist_projects",
@@ -286,6 +290,7 @@ def test_connection_status_and_disconnect(api: tuple[Api, Env]) -> None:
     assert bridge.connection_status() == {
         "google": {"configured": True, "connected": True},
         "todoist": {"connected": True},
+        "github": {"connected": False},
         "links": [],
         "accounts": [{"id": "google", "service": "google", "name": "", "connected": True}],
     }

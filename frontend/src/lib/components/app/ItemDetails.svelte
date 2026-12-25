@@ -4,6 +4,7 @@ import { alwaysEmails } from "../../calendarAccounts";
 import { plainText } from "../../calendarView";
 import { eventTimeLabel, timeText } from "../../dates";
 import { alertLabel, lengthLabel } from "../../eventDraft";
+import { isLocked, repositoryOf, siteName } from "../../github";
 import { count, errorText, format, t } from "../../i18n";
 import type { Answer, Attendee, CalendarEvent, Scope, Task } from "../../types";
 import ScopeChoice from "../ScopeChoice.svelte";
@@ -45,11 +46,14 @@ type Props =
       onaddsubtask?: (content: string) => Promise<void>;
       /** Show another task in place of this one. */
       onopentask?: (task: Task) => void;
+      /** Opens the page of a pull request. */
+      onopenlink?: (url: string) => void;
     });
 
 let props: Props = $props();
 
 const TODOIST_RED = "#e44332";
+const GITHUB_GREY = "#6e7781";
 const PRIORITIES: Record<number, { label: string; name: string; color: string }> = {
   4: { label: "!!!", name: t("High"), color: "var(--high)" },
   3: { label: "!!", name: t("Medium"), color: "var(--medium)" },
@@ -81,11 +85,16 @@ let subtask = $state("");
 let adding = $state(false);
 let error = $state<string | null>(null);
 
-const stripe = $derived(props.kind === "event" ? props.color : (props.projectColor ?? TODOIST_RED));
+const repository = $derived(props.kind === "task" ? repositoryOf(props.task) : null);
+const stripe = $derived(
+  props.kind === "event" ? props.color : (props.projectColor ?? (repository ? GITHUB_GREY : TODOIST_RED)),
+);
 const source = $derived(
   props.kind === "event"
-    ? [props.calendarName, props.event.link ? "Google Calendar" : ""].filter(Boolean).join(" · ")
-    : t`${props.projectName ?? t("Inbox")} · Todoist`,
+    ? [props.calendarName, props.event.link ? siteName(props.event.link) : ""].filter(Boolean).join(" · ")
+    : repository
+      ? `${repository} · GitHub`
+      : t`${props.projectName ?? t("Inbox")} · Todoist`,
 );
 
 /** "Tuesday, Dec 22", with the year when it is not this one. */
@@ -293,7 +302,9 @@ async function addSubtask(e: SubmitEvent): Promise<void> {
       <div class="links">
         <button onclick={() => props.onshowday(event.start)}>{t("Show day")}</button>
         {#if event.link}
-          <button onclick={() => event.link && props.kind === "event" && props.onopenlink(event.link)}>{t("Open in Google Calendar")}</button>
+          <button onclick={() => event.link && props.kind === "event" && props.onopenlink(event.link)}>
+            {siteName(event.link) === "GitHub" ? t("Open on GitHub") : t("Open in Google Calendar")}
+          </button>
         {/if}
         {#if props.onduplicate}<button onclick={props.onduplicate}>{t("Duplicate")}</button>{/if}
         {#if props.onexport}<button onclick={props.onexport}>{t("Export")}</button>{/if}
@@ -302,6 +313,7 @@ async function addSubtask(e: SubmitEvent): Promise<void> {
       {@const task = props.task}
       {@const priority = PRIORITIES[task.priority] ?? PRIORITIES[1]}
       <div class="title task">
+        {#if !isLocked(task)}
         <button
           class="check"
           role="checkbox"
@@ -315,9 +327,10 @@ async function addSubtask(e: SubmitEvent): Promise<void> {
             <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5 5.5 10 11 4.5" /></svg>
           {/if}
         </button>
+        {/if}
         <div>
           <h2 class:done={task.completed}>{task.content}</h2>
-          <p class="when">{due(task)}</p>
+          <p class="when">{isLocked(task) ? t("Waiting for your review") : due(task)}</p>
           {#if task.dueString || task.pending}
             <p class="sub">
               {[task.dueString ? t`Repeats ${task.dueString}` : "", task.pending ? t("Not sent yet") : ""]
@@ -335,6 +348,7 @@ async function addSubtask(e: SubmitEvent): Promise<void> {
         </div>
       </div>
 
+      {#if !isLocked(task)}
       <div class="card">
         <div class="row">
           <svg viewBox="0 0 24 24" aria-hidden="true" style:color={priority.color}><path d="M5 21V4M5 4h12l-2.5 4L17 12H5" /></svg>
@@ -357,6 +371,7 @@ async function addSubtask(e: SubmitEvent): Promise<void> {
           </div>
         {/if}
       </div>
+      {/if}
 
       {#if task.description}
         <section class="notes">
@@ -396,6 +411,9 @@ async function addSubtask(e: SubmitEvent): Promise<void> {
       {/if}
 
       <div class="links">
+        {#if task.link && props.onopenlink}
+          <button onclick={() => task.link && props.onopenlink?.(task.link)}>{t("Open on GitHub")}</button>
+        {/if}
         {#if task.due}<button onclick={() => task.due && props.onshowday(task.due)}>{t("Show day")}</button>{/if}
         {#if props.onduplicate}<button onclick={props.onduplicate}>{t("Duplicate")}</button>{/if}
       </div>
