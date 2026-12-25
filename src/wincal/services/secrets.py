@@ -8,7 +8,9 @@ import keyring.errors
 
 SERVICE = "WinCalendarWidget"
 TODOIST_TOKEN = "todoist_token"  # noqa: S105 (key name, not a secret)
+TODOIST_SIGN_IN = "todoist_sign_in"
 GITHUB_TOKEN = "github_token"  # noqa: S105 (key name)
+GITHUB_SIGN_IN = "github_sign_in"
 CLAUDE_API_KEY = "claude_api_key"
 GOOGLE_REFRESH_TOKEN = "google_refresh_token"  # noqa: S105 (key name)
 

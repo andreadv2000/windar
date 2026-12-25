@@ -57,6 +57,41 @@ exe. The version comes from `src\wincal\__init__.py`.
 `packaging\licenses.py` writes `LICENSE.txt` and `THIRD-PARTY-LICENSES.txt` next to the exe from what is
 really in the bundle. The build stops if a library has no license text, contains GPL code or is new to it.
 
+### Windar's own sign-in keys
+
+With them people sign in to Google, Microsoft, Todoist and GitHub with one click; without them they need a key
+or a token of their own.
+They go in `src\wincal\app_keys.json`, which git ignores and the build bundles:
+
+```json
+{
+  "google": { "client_id": "….apps.googleusercontent.com", "client_secret": "…" },
+  "microsoft": "00000000-0000-0000-0000-000000000000",
+  "todoist": "tdd_00000000000000000000000000000000",
+  "github": { "client_id": "Iv…", "app": "windar" },
+  "test": true
+}
+```
+
+- `google`: an OAuth client of type **Desktop app**, in an *External* project with the Google Calendar and Google
+  Drive APIs enabled. The permissions are the `SCOPES` of `services/google_auth.py`. Until Google verifies the
+  project, people see an "unverified app" warning and at most 100 new users can sign in.
+- `microsoft`: the *Application (client) ID* of an app for "Any Entra ID Tenant + Personal Microsoft accounts",
+  with `http://localhost` under **Mobile and desktop applications**. It is not a secret.
+- `todoist`: the `client_id` that a POST to `https://api.todoist.com/oauth/register` answers with
+  ([Dynamic Client Registration](https://developer.todoist.com/api/v1/#dynamic-client-registration)), for a public
+  client: `token_endpoint_auth_method` "none", `grant_types` "authorization_code" and "refresh_token", `scope`
+  "data:read_write data:delete" and `http://localhost` addresses in `redirect_uris`. It is not a secret. Todoist
+  documents `localhost` only "for testing"; it accepted any port when tried in December 2026.
+- `github`: a [GitHub App](https://github.com/settings/apps/new) for **Any account**, with **Enable Device Flow** on,
+  the webhook off, and read-only access to the repositories' Contents and Pull requests. `client_id` is its *Client
+  ID*, not the App ID; `app` is its name in `github.com/apps/<app>`. Neither is a secret, and none is needed.
+- `test`: true for the keys of test projects. Each of the four keys can be left out.
+
+`.\scripts\build.ps1 -Public` stops if a key is missing or if they are the test ones. Google's secret can be
+extracted from the app: that is expected of desktop apps, but do not commit it. Changing the keys signs out the
+people who used the old ones.
+
 ## Layout
 
 ```

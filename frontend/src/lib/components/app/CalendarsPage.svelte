@@ -244,6 +244,7 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
           <GitHubGroup
             {accounts}
             kinds={options.githubKinds}
+            signedIn={status?.github.signedIn ?? false}
             chosen={options.github ?? []}
             onkind={(kind) => show([kind], !kind.shown)}
             open={unfolded.includes("github")}
@@ -313,7 +314,9 @@ async function leave(action: (source: DataSource) => Promise<unknown>): Promise<
                     <button class="outline" disabled={busy} onclick={() => leave((s) => s.disconnectTodoist())}>{t("Disconnect")}</button>
                   {:else if id === "github"}
                     <div class="add">
-                      <button class="outline" disabled={busy} onclick={() => onguide(id, false)}>{t("Use a new token")}</button>
+                      {#if !status?.github.signedIn}
+                        <button class="outline" disabled={busy} onclick={() => onguide(id, false)}>{t("Use a new token")}</button>
+                      {/if}
                       <button class="outline" disabled={busy} onclick={() => leave((s) => s.disconnectGitHub())}>{t("Disconnect")}</button>
                     </div>
                   {:else}

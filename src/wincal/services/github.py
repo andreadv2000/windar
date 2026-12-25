@@ -4,17 +4,24 @@ they chose (https://docs.github.com/en/rest).
 A repository is a calendar with the id "github:<owner>/<name>", which is also its key in visibility.json.
 """
 
+import logging
 import re
+import threading
+import time
 import zlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import httpx
 
 from ..models import Calendar, Event, Task
-from .errors import ServiceError, ServiceUnavailable
+from .browser_auth import SignIn
+from .errors import AuthRequired, ServiceError, ServiceUnavailable
 from .http import TIMEOUT, json_body, parse_each, send
+
+log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.github.com"
 API_VERSION = "2026-03-10"
@@ -30,6 +37,7 @@ KINDS: dict[Kind, tuple[str, bool]] = {
 }
 """What can be shown: its name and whether it is unless the user says otherwise."""
 
+_LISTS = ("items", "installations", "repositories")
 PAGE_SIZE = 100  # the API's maximum
 MAX_PAGES = 10
 MAX_TEXT = 2000
@@ -79,12 +87,81 @@ def _all_day(repository: str, item: str, day: date, title: str, *, text: object,
     )
 
 
+@dataclass
+class _Asked:
+    """A code the user has been given, to type on GitHub's page."""
+
+    device_code: str
+    interval: float
+    until: float
+    given_up: threading.Event = field(default_factory=threading.Event)
+
+
+class GitHubAuth(SignIn):
+    """Signing in with Windar's own GitHub App: the user types a code on GitHub's page (the "device flow",
+    the one without a secret). The app sees only the repositories the user installs it on. The other way is a
+    token of the user's."""
+
+    company = "GitHub"
+    product = "GitHub"
+    token_url = "https://github.com/login/oauth/access_token"  # noqa: S105 (endpoint URL)
+    code_url: ClassVar = "https://github.com/login/device/code"
+
+    _asked: _Asked | None = None
+
+    def start(self) -> str:
+        """The code to type on GitHub's page. An earlier one is given up."""
+        self.give_up()
+        # This scope only asks for a sign-in that is renewed, whatever the settings of the app.
+        answer = self._post(self.code_url, {"scope": "offline_access"})
+        code, device_code = answer.get("user_code"), answer.get("device_code")
+        if not isinstance(code, str) or not isinstance(device_code, str):
+            raise ServiceError("GitHub gave no code to sign in with")
+        until = time.monotonic() + float(answer.get("expires_in", 900))
+        self._asked = _Asked(device_code, float(answer.get("interval", 5)), until)
+        return code
+
+    def finish(self) -> None:
+        """Wait until the user has typed the code (blocking, up to 15 minutes) and keep the sign-in."""
+        asked = self._asked
+        if asked is None:
+            raise self._refused()
+        form = {
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+            "device_code": asked.device_code,
+        }
+        while time.monotonic() < asked.until and not asked.given_up.wait(asked.interval):
+            try:
+                answer = self._post(self.token_url, form)
+            except ServiceUnavailable:
+                continue  # the code is still good
+            error = answer.get("error")
+            if error == "slow_down":
+                asked.interval = float(answer.get("interval", asked.interval + 5))
+            elif error is None:
+                if asked.given_up.is_set() or not answer.get("refresh_token"):
+                    break
+                with self._lock:
+                    self._keep(answer)
+                return
+            elif error != "authorization_pending":
+                log.warning("GitHub sign-in refused: %s", error)
+                break
+        raise self._refused()
+
+    def give_up(self) -> None:
+        if self._asked:
+            self._asked.given_up.set()
+
+
 class GitHubClient:
-    def __init__(self, token: str, http: httpx.Client | None = None) -> None:
+    """`token`: one of the user's, or what gives the one of the moment when signed in with Windar's app."""
+
+    def __init__(self, token: str | Callable[[], str], http: httpx.Client | None = None) -> None:
         # Renamed repositories answer with a redirect.
         self._http = http or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
+        self._token = token
         self._headers = {
-            "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": API_VERSION,
         }
@@ -97,7 +174,12 @@ class GitHubClient:
 
     def repositories(self) -> list[str]:
         """Those the token can see, the ones worked on last first; no forks and nothing archived."""
-        found = self._pages("/user/repos", {"sort": "pushed"})
+        if isinstance(self._token, str):
+            found = list(self._pages("/user/repos", {"sort": "pushed"}))
+        else:
+            places = [int(i["id"]) for i in self._pages("/user/installations", {})]
+            found = [r for i in places for r in self._pages(f"/user/installations/{i}/repositories", {})]
+            found.sort(key=lambda r: str(r.get("pushed_at") or ""), reverse=True)
         return parse_each(
             found, lambda r: None if r["fork"] or r["archived"] else str(r["full_name"]), "repository"
         )
@@ -153,7 +235,21 @@ class GitHubClient:
         return parse_each(self._pages("/search/issues", {"q": query}), parse, "pull request")
 
     def _get(self, url: str, params: dict[str, str | int] | None = None) -> httpx.Response:
-        return send(self._http, "GET", url, params=params, headers=self._headers)
+        def ask(token: str) -> httpx.Response:
+            headers = {**self._headers, "Authorization": f"Bearer {token}"}
+            return send(self._http, "GET", url, params=params, headers=headers)
+
+        if isinstance(self._token, str):
+            return ask(self._token)
+        token = self._token()
+        try:
+            return ask(token)
+        except AuthRequired:
+            # Renewing a token ends the one before, also for what is being asked at that moment.
+            newer = self._token()
+            if newer == token:
+                raise
+            return ask(newer)
 
     def _pages(self, path: str, params: dict[str, str | int]) -> Iterator[dict[str, Any]]:
         response = self._get(BASE_URL + path, {**params, "per_page": PAGE_SIZE})
@@ -174,9 +270,10 @@ def _checked(repository: str) -> str:
 
 
 def _items(response: httpx.Response) -> list[dict[str, Any]]:
-    """A page is a list, or for a search an object with the list in it."""
+    """A page is a list, or an object with the list in it."""
     if not response.content.lstrip().startswith(b"["):
-        return list(json_body(response).get("items", []))
+        body = json_body(response)
+        return next((list(body[name]) for name in _LISTS if name in body), [])
     try:
         return list(response.json())
     except ValueError as exc:

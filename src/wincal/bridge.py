@@ -54,6 +54,7 @@ HELP_PAGES = {
     "google_help": "https://support.google.com/cloud/answer/15544987",
     "todoist_token": "https://app.todoist.com/app/settings/integrations/developer",
     "todoist_help": "https://www.todoist.com/help/articles/find-your-api-token-Jpzx9IIlB",
+    "github_device": "https://github.com/login/device",
     "github_token": "https://github.com/settings/personal-access-tokens/new",
     "github_help": "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/"
     "managing-your-personal-access-tokens",
@@ -461,21 +462,23 @@ class Api:
     def delete_template(self, template_id: str) -> list[dict[str, Any]]:
         return _dumped(self._template_store().delete(str(template_id)))
 
-    def connect_google(self, another: bool = False) -> dict[str, bool]:
+    def connect_google(self, another: bool = False, one_click: bool = False) -> dict[str, bool]:
         """Opens the browser for Google consent. Blocks this worker thread until done.
-        `another`: one more account, beside those already connected."""
+        `another`: one more account, beside those already connected. `one_click`: with Windar's key, not
+        with one of the user's own."""
         if another:
-            self._sync.accounts.connect_google()
+            self._sync.accounts.connect_google(one_click=bool(one_click))
             self._on_change(None)
             return {"ok": True}
-        if not self._google_auth.is_configured():
+        if not one_click and not self._google_auth.is_configured():
             raise ServiceError(f"Put the OAuth client file at {self._google_auth.client_secret_path}")
-        self._google_auth.authorize()
+        self._google_auth.authorize(one_click=bool(one_click))
         self._on_change(None)
         return {"ok": True}
 
-    def connect_microsoft(self, client_id: str) -> dict[str, bool]:
-        """An Outlook or Microsoft 365 account: opens the browser. `client_id`: the user's own app."""
+    def connect_microsoft(self, client_id: str = "") -> dict[str, bool]:
+        """An Outlook or Microsoft 365 account: opens the browser. `client_id`: of the user's own app;
+        empty for Windar's."""
         self._sync.accounts.connect_microsoft(str(client_id).strip())
         self._on_change(None)
         return {"ok": True}
@@ -498,8 +501,12 @@ class Api:
         self._sync.disconnect_account(str(account_id))
         self._on_change(None)
 
-    def connect_todoist(self, token: str) -> dict[str, bool]:
-        self._sync.connect_todoist(str(token))
+    def connect_todoist(self, token: str = "") -> dict[str, bool]:
+        """`token`: the user's API token. Empty: opens the browser to sign in with Windar's key."""
+        if str(token).strip():
+            self._sync.connect_todoist(str(token))
+        else:
+            self._sync.sign_in_todoist()
         self._on_change(None)
         return {"ok": True}
 
@@ -508,6 +515,22 @@ class Api:
         self._sync.connect_github(str(token))
         self._on_change(None)
         return {"ok": True}
+
+    def start_github_sign_in(self) -> dict[str, str]:
+        """The code to type on GitHub's page ("github_device"). finish_github_sign_in waits for that."""
+        return {"code": self._sync.start_github_sign_in()}
+
+    def finish_github_sign_in(self) -> dict[str, bool]:
+        self._sync.finish_github_sign_in()
+        self._on_change(None)
+        return {"ok": True}
+
+    def choose_github_repositories(self) -> None:
+        """Open GitHub's page to choose what Windar's app can see."""
+        app = self._sync.accounts.app_keys.github_app
+        if not app:
+            raise ServiceError("This copy of Windar needs a key of your own to sign in.")
+        webbrowser.open(f"{github.WEB_PREFIX}apps/{app}/installations/new")
 
     def disconnect_github(self) -> None:
         self._sync.disconnect_github()
@@ -560,13 +583,21 @@ class Api:
         self._open_folder(name)
 
     def connection_status(self) -> dict[str, Any]:
+        """`oneClick`: Windar has a key of its own for that service."""
+        keys = self._sync.accounts.app_keys
         return {
             "google": {
                 "configured": self._google_auth.is_configured(),
                 "connected": self._google_auth.is_authorized(),
+                "oneClick": keys.google is not None,
             },
-            "todoist": {"connected": self._sync.todoist_connected()},
-            "github": {"connected": self._sync.github_connected()},
+            "microsoft": {"oneClick": bool(keys.microsoft)},
+            "todoist": {"connected": self._sync.todoist_connected(), "oneClick": bool(keys.todoist)},
+            "github": {
+                "connected": self._sync.github_connected(),
+                "oneClick": bool(keys.github),
+                "signedIn": self._sync.github_signed_in(),
+            },
             "links": [f.model_dump(by_alias=True) for f in self._ics.feeds()] if self._ics else [],
             "accounts": _dumped(self._sync.account_statuses()),
         }

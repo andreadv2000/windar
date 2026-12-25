@@ -3,17 +3,18 @@
 import logging
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Protocol, cast
+from typing import Any, ClassVar, Protocol, cast
 from urllib.parse import quote
 
 import httpx
 
 from ..models import DATE_LENGTH, NewTask, Project, Section, Task
 from . import journal
+from .browser_auth import BrowserAuth
 from .errors import AuthRequired, Conflict, NotFound, ServiceError, ServiceUnavailable, check_conflict
 from .http import TIMEOUT, json_body, parse_each, send
 from .steps import Step, Steps
@@ -21,6 +22,7 @@ from .steps import Step, Steps
 log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.todoist.com/api/v1"
+_CHANGE = "data:read_write"
 PAGE_SIZE = 200  # API maximum for /tasks
 COMPLETED_WINDOW = timedelta(weeks=6)  # API maximum for /tasks/completed/by_due_date
 HISTORY_WINDOW = timedelta(days=89)  # API maximum for /tasks/completed/by_completion_date: 3 months
@@ -314,14 +316,38 @@ class Durations(Protocol):
     def set(self, task_id: str, minutes: int | None) -> None: ...
 
 
+class TodoistAuth(BrowserAuth):
+    """Signing in with Windar's own registration. The other way is the user's API token."""
+
+    company = "Todoist"
+    product = "Todoist"
+    authorize_url = "https://api.todoist.com/oauth/authorize"
+    token_url = "https://api.todoist.com/oauth/access_token"  # noqa: S105 (endpoint URL)
+    asked: ClassVar = {"scope": f"{_CHANGE},data:delete"}
+
+    def _check_granted(self, answer: dict[str, Any]) -> None:
+        """The page lets the user choose to allow reading only."""
+        if _CHANGE not in re.split(r"[ ,]+", str(answer.get("scope", _CHANGE))):
+            raise AuthRequired("Windar needs to change your tasks too. Sign in again and choose full access.")
+
+
 class TodoistClient:
+    """`token`: the user's API token, or what gives the one of the moment."""
+
     def __init__(
-        self, token: str, http: httpx.Client | None = None, durations: Durations | None = None
+        self,
+        token: str | Callable[[], str],
+        http: httpx.Client | None = None,
+        durations: Durations | None = None,
     ) -> None:
         self._durations = durations
         self._keeps_durations = True  # until it says no
         self._http = http or httpx.Client(timeout=TIMEOUT)
-        self._headers = {"Authorization": f"Bearer {token}"}
+        self._token = token
+
+    def _headers(self) -> dict[str, str]:
+        token = self._token if isinstance(self._token, str) else self._token()
+        return {"Authorization": f"Bearer {token}"}
 
     def close_connection(self) -> None:
         self._http.close()
@@ -331,7 +357,7 @@ class TodoistClient:
         while True:
             query = {**params, **({"cursor": cursor} if cursor else {})}
             body = json_body(
-                send(self._http, "GET", f"{BASE_URL}{path}", params=query, headers=self._headers)
+                send(self._http, "GET", f"{BASE_URL}{path}", params=query, headers=self._headers())
             )
             yield from cast("list[dict[str, Any]]", body.get(key, []))
             cursor = body.get("next_cursor")
@@ -340,7 +366,7 @@ class TodoistClient:
 
     def check_token(self) -> None:
         """Raises AuthRequired if the token is not accepted."""
-        send(self._http, "GET", f"{BASE_URL}/tasks", params={"limit": 1}, headers=self._headers)
+        send(self._http, "GET", f"{BASE_URL}/tasks", params={"limit": 1}, headers=self._headers())
 
     def _parse(self, raw: dict[str, Any]) -> Task | None:
         task = parse_task(raw)
@@ -403,11 +429,11 @@ class TodoistClient:
         return f"{url}/{action}" if action else url
 
     def _read(self, task_id: str) -> dict[str, Any]:
-        return json_body(send(self._http, "GET", self._task_url(task_id), headers=self._headers))
+        return json_body(send(self._http, "GET", self._task_url(task_id), headers=self._headers()))
 
     def _post(self, url: str, body: dict[str, Any] | None = None) -> None:
         def post(body: dict[str, Any] | None) -> None:
-            send(self._http, "POST", url, json=body, headers=self._headers)
+            send(self._http, "POST", url, json=body, headers=self._headers())
 
         journal.write(body, post)
 
@@ -429,7 +455,7 @@ class TodoistClient:
         def run(commands: list[dict[str, Any]]) -> dict[str, Any]:
             url = f"{BASE_URL}/sync"
             return json_body(
-                send(self._http, "POST", url, json={"commands": commands}, headers=self._headers)
+                send(self._http, "POST", url, json={"commands": commands}, headers=self._headers())
             )
 
         body = journal.write(commands, run)
@@ -460,7 +486,8 @@ class TodoistClient:
                 body |= {"due_date": due["date"]} if due else {"due_string": "no date"}
             url = self._task_url(task_id)
             saved = journal.write(
-                body, lambda body: json_body(send(self._http, "POST", url, json=body, headers=self._headers))
+                body,
+                lambda body: json_body(send(self._http, "POST", url, json=body, headers=self._headers())),
             )
         before = {key: _value(raw, key) for key in args}
         after = {key: _value(saved, key) for key in args}
@@ -593,7 +620,7 @@ class TodoistClient:
 
         def delete(_plan: str) -> None:
             with suppress(NotFound):
-                send(self._http, "DELETE", self._task_url(task_id), headers=self._headers)
+                send(self._http, "DELETE", self._task_url(task_id), headers=self._headers())
 
         journal.write(task_id, delete)
         return [] if tree["task"].get("is_deleted") else [Step("recreate", task_id, body=tree)]
@@ -645,7 +672,7 @@ class TodoistClient:
                 undo = [Step("patch", task_id, body={"due": _plain_due(current)})]
 
                 def close(_plan: object) -> None:
-                    send(self._http, "POST", url, headers=self._headers)
+                    send(self._http, "POST", url, headers=self._headers())
 
                 def settle(plan: object) -> None:
                     if _due_key(_plain_due(self._read(task_id).get("due"))) == _due_key(_plain_due(current)):

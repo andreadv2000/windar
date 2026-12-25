@@ -15,6 +15,8 @@ interface Props {
   onkind: (kind: ShowOption) => void;
   /** Saves a change, then reloads Windar's data. */
   change: <T>(action: (source: DataSource) => Promise<T>) => Promise<T>;
+  /** With Windar's app: what it can see is chosen on GitHub. */
+  signedIn: boolean;
   open: boolean;
   /** Just connected: outlined. */
   fresh: boolean;
@@ -22,7 +24,7 @@ interface Props {
   ontoggle: () => void;
 }
 
-let { accounts, kinds, chosen, onkind, change, open, fresh, index, ontoggle }: Props = $props();
+let { accounts, kinds, chosen, onkind, change, signedIn, open, fresh, index, ontoggle }: Props = $props();
 
 let repositories = $state<ShowOption[] | null>(null);
 let query = $state("");
@@ -37,6 +39,23 @@ async function load(): Promise<void> {
   }
 }
 onMount(load);
+
+/** The user is on GitHub's page: the list is read again when they come back. */
+let choosing = false;
+async function chooseOnGitHub(): Promise<void> {
+  error = null;
+  try {
+    await accounts.chooseGitHubRepositories();
+    choosing = true;
+  } catch (err) {
+    error = errorText(err);
+  }
+}
+function comeBack(): void {
+  if (!choosing) return;
+  choosing = false;
+  void load();
+}
 
 const shown = $derived((repositories ?? chosen).filter((r) => r.shown));
 const listed = $derived(
@@ -62,6 +81,8 @@ async function choose(changed: ShowOption[], on: boolean): Promise<void> {
   }
 }
 </script>
+
+<svelte:window onfocus={comeBack} />
 
 <AccountRow
   service="github"
@@ -106,9 +127,16 @@ async function choose(changed: ShowOption[], on: boolean): Promise<void> {
       <button class="all" onclick={() => choose(shown, false)}>{t("Hide all")}</button>
     {/if}
   {:else if repositories}
-    <p class="about">{t("This token cannot see any repository.")}</p>
+    <p class="about">
+      {signedIn ? t("Choose on GitHub which repositories Windar can read.") : t("This token cannot see any repository.")}
+    </p>
   {:else if !error}
     <p class="about">{t("Loading your repositories…")}</p>
+  {/if}
+  {#if signedIn}
+    <button class="again" title={t("Opens in your browser")} onclick={chooseOnGitHub}>
+      {t("Choose repositories on GitHub")}
+    </button>
   {/if}
 </AccountRow>
 
@@ -153,7 +181,7 @@ async function choose(changed: ShowOption[], on: boolean): Promise<void> {
   }
   .again {
     height: 32px;
-    margin: 0 10px 8px;
+    margin: 6px 10px 8px;
     padding: 0 14px;
     border: 1px solid var(--edge-2);
     border-radius: 999px;

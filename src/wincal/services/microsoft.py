@@ -1,42 +1,36 @@
 """Outlook and Microsoft 365 calendars, through Microsoft Graph.
 
-The user signs in through an app registration of their own (free, no secret): OAuth with PKCE and an answer
-to a local address. Events are translated to and from Google's format (see event_api.py)."""
+The user signs in through Windar's app registration or one of their own (see
+browser_auth.py). Events are translated to and from Google's format (see event_api.py)."""
 
-import base64
-import hashlib
 import logging
 import re
 import secrets as random
-import threading
-import time
 import webbrowser
 from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any, cast
-from urllib.parse import parse_qs, quote, urlencode, urlsplit
+from typing import Any, ClassVar, cast
+from urllib.parse import quote
 from zoneinfo import ZoneInfo, available_timezones
 
 import httpx
 from icalendar.timezone.windows_to_olson import WINDOWS_TO_OLSON
 
 from . import recurrence
-from .errors import AuthRequired, Forbidden, NotFound, NotSent, ServiceError
+from .app_keys import MICROSOFT_ID
+from .browser_auth import BrowserAuth
+from .errors import AuthRequired, Forbidden, NotFound, ServiceError
 from .event_api import NO_ATTACHMENTS, NO_FREE_BUSY_HERE, NO_MOVE, Busy, Raw
 from .http import TIMEOUT, json_body, send
-from .secrets import SecretStore
 
 log = logging.getLogger(__name__)
 
 AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0"
 GRAPH = "https://graph.microsoft.com/v1.0"
 SCOPES = "offline_access User.Read Calendars.ReadWrite"
-SIGN_IN_TIMEOUT_S = 300
-EARLY = 120
-"""Seconds before its end at which an access token is replaced."""
-_CLIENT_ID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+_NEEDS_ADMIN = re.compile(r"AADSTS9009[345]")
+"""Microsoft's codes for an organization whose administrator has to approve the app."""
 _KEY = re.compile(r"[0-9a-f]{32}")
 _KEY_PROPERTY = "String {6c1b2a0e-6f0a-4f0e-9d8b-0b7a5d3c1e42} Name WindarKey"
 """Where an event keeps the key it was made with, to find it again after a lost answer."""
@@ -83,153 +77,30 @@ _NO_RULE = "Outlook cannot repeat an event this way."
 # ---- signing in ------------------------------------------------------------------------------------
 
 
-class MicrosoftAuth:
-    def __init__(
-        self, client_id: str, secrets: SecretStore, key: str, http: httpx.Client | None = None
-    ) -> None:
-        self._client_id = client_id
-        self._secrets = secrets
-        self._key = key
-        self._http = http or httpx.Client(timeout=TIMEOUT)
-        self._token: tuple[str, float] | None = None
-        self._lock = threading.Lock()
+class MicrosoftAuth(BrowserAuth):
+    company = "Microsoft"
+    product = "Outlook"
+    authorize_url = f"{AUTHORITY}/authorize"
+    token_url = f"{AUTHORITY}/token"
+    asked: ClassVar = {"scope": SCOPES, "response_mode": "query", "prompt": "select_account"}
+    sent: ClassVar = {"scope": SCOPES}
 
-    def is_authorized(self) -> bool:
-        return self._secrets.get(self._key) is not None
-
-    def invalidate(self) -> None:
-        with self._lock:
-            self._token = None
-
-    def sign_out(self) -> None:
-        with self._lock:
-            self._secrets.delete(self._key)
-            self._token = None
-
-    def access_token(self) -> str:
-        """Raises AuthRequired or ServiceUnavailable."""
-        with self._lock:
-            if self._token and time.monotonic() < self._token[1]:
-                return self._token[0]
-            refresh = self._secrets.get(self._key)
-            if refresh is None:
-                raise AuthRequired("Outlook is not connected")
-            return self._keep(self._ask({"grant_type": "refresh_token", "refresh_token": refresh}))
-
-    def _keep(self, answer: dict[str, Any]) -> str:
-        """Microsoft gives a new refresh token each time: the newest one is kept."""
-        token = answer.get("access_token")
-        if not isinstance(token, str):
-            raise AuthRequired("Microsoft returned no access token")
-        if isinstance(answer.get("refresh_token"), str):
-            self._secrets.set(self._key, answer["refresh_token"])
-        self._token = (token, time.monotonic() + float(answer.get("expires_in", 3600)) - EARLY)
-        return token
-
-    def _ask(self, form: dict[str, str]) -> dict[str, Any]:
-        data = {"client_id": self._client_id, "scope": SCOPES, **form}
-        try:
-            response = self._http.post(f"{AUTHORITY}/token", data=data)
-        except httpx.TransportError as exc:
-            raise NotSent("Cannot reach Microsoft") from exc
-        if response.status_code >= httpx.codes.INTERNAL_SERVER_ERROR or response.status_code in (
-            httpx.codes.TOO_MANY_REQUESTS,
-            httpx.codes.REQUEST_TIMEOUT,
-        ):
-            raise NotSent("Microsoft sign-in service unavailable")
-        if response.is_success:
-            return json_body(response)
-        try:
-            error = str(response.json().get("error"))
-        except (ValueError, AttributeError):
-            error = "unknown"
-        log.warning("Microsoft sign-in refused: %s", error)  # never the answer itself: it can hold codes
-        if form["grant_type"] == "refresh_token" and error == "invalid_grant":
-            self._secrets.delete(self._key)
-            self._token = None
-        raise AuthRequired("Microsoft sign-in expired")
+    def _check_answer(self, problem: str) -> None:
+        if _NEEDS_ADMIN.search(problem):
+            raise AuthRequired("The administrator of your work or school has to approve Windar first.")
 
     def authorize(self, open_browser: Callable[[str], object] = webbrowser.open) -> None:
-        """Ask for consent in the browser (blocking, up to 5 minutes) and keep the sign-in."""
-        if not _CLIENT_ID.fullmatch(self._client_id):
+        if not MICROSOFT_ID.fullmatch(self._client_id):
             raise ServiceError(
                 "This is not an application ID: it looks like 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f"
             )
-        verifier = random.token_urlsafe(64)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
-        state = random.token_urlsafe(24)
-        with _AnswerServer(state) as server:
-            redirect = f"http://localhost:{server.server_port}"
-            query = {
-                "client_id": self._client_id,
-                "response_type": "code",
-                "redirect_uri": redirect,
-                "response_mode": "query",
-                "scope": SCOPES,
-                "state": state,
-                "prompt": "select_account",
-                "code_challenge": challenge.decode(),
-                "code_challenge_method": "S256",
-            }
-            open_browser(f"{AUTHORITY}/authorize?{urlencode(query)}")
-            code = server.wait(SIGN_IN_TIMEOUT_S)
-        if code is None:
-            raise AuthRequired("Microsoft sign-in was not completed")
-        form = {"grant_type": "authorization_code", "code": code, "redirect_uri": redirect}
-        with self._lock:
-            answer = self._ask({**form, "code_verifier": verifier})
-            if not answer.get("refresh_token"):
-                raise AuthRequired("Microsoft sign-in was not completed")
-            self._keep(answer)
+        super().authorize(open_browser)
 
     def address(self) -> str:
         """The email address of the account."""
         headers = {"Authorization": f"Bearer {self.access_token()}"}
         me = json_body(send(self._http, "GET", f"{GRAPH}/me", headers=headers))
         return str(me.get("mail") or me.get("userPrincipalName") or "Outlook")
-
-
-class _AnswerServer(HTTPServer):
-    """Waits on this PC for the browser to come back from the sign-in page."""
-
-    def __init__(self, state: str) -> None:
-        super().__init__(("127.0.0.1", 0), _AnswerHandler)
-        self.state = state
-        self.code: str | None = None
-        self.finished = False
-
-    def wait(self, seconds: float) -> str | None:
-        end = time.monotonic() + seconds
-        while not self.finished and (left := end - time.monotonic()) > 0:
-            self.timeout = left
-            self.handle_request()
-        return self.code
-
-
-class _AnswerHandler(BaseHTTPRequestHandler):
-    timeout = 10  # a connection that says nothing does not block the real one
-
-    def do_GET(self) -> None:
-        server = cast("_AnswerServer", self.server)
-        query = parse_qs(urlsplit(self.path).query)
-        ours = random.compare_digest(query.get("state", [""])[0].encode(), server.state.encode())
-        if not ours:  # a favicon, or another page trying its luck
-            self.send_error(404)
-            return
-        server.code = query.get("code", [None])[0]
-        server.finished = True
-        text = (
-            "Windar is connected to Outlook. You can close this tab."
-            if server.code
-            else "The sign-in was not completed. You can close this tab."
-        )
-        self.send_response(200)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(text.encode())
-
-    def log_message(self, format: str, *args: object) -> None:
-        """Nothing: the address holds the sign-in code."""
 
 
 # ---- time zones ------------------------------------------------------------------------------------

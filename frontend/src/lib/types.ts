@@ -267,9 +267,12 @@ export interface CalendarAccount {
 }
 
 export interface ConnectionStatus {
-  google: { configured: boolean; connected: boolean };
-  todoist: { connected: boolean };
-  github: { connected: boolean };
+  /** `configured`: the user's own key is there. `oneClick`: Windar has one, so signing in needs no other. */
+  google: { configured: boolean; connected: boolean; oneClick: boolean };
+  microsoft: { oneClick: boolean };
+  todoist: { connected: boolean; oneClick: boolean };
+  /** `signedIn`: with Windar's app, not with a token. */
+  github: { connected: boolean; oneClick: boolean; signedIn: boolean };
   links: CalendarLink[];
   accounts: CalendarAccount[];
 }
@@ -285,6 +288,7 @@ export type HelpTopic =
   | "google_help"
   | "todoist_token"
   | "todoist_help"
+  | "github_device"
   | "github_token"
   | "github_help"
   | "outlook_calendar"
@@ -573,19 +577,27 @@ export interface DataSource {
   forgetShown(keys: string[]): Promise<void>;
   /** Opens a file dialog for the OAuth client file; false if cancelled. */
   chooseGoogleClientFile(another: boolean): Promise<boolean>;
-  /** Opens the browser for Google consent; resolves once signed in. `another`: beside those connected. */
-  connectGoogle(another: boolean): Promise<void>;
-  /** Opens the browser too. `clientId`: of the app the user registered with Microsoft. */
+  /** Opens the browser for Google consent; resolves once signed in. `another`: beside those connected.
+   * `oneClick`: with Windar's key, not with the user's own. */
+  connectGoogle(another: boolean, oneClick: boolean): Promise<void>;
+  /** Opens the browser too. `clientId`: of the app the user registered with Microsoft; empty for Windar's. */
   connectMicrosoft(clientId: string): Promise<void>;
   /** `password`: an app-specific one. */
   connectICloud(appleId: string, password: string): Promise<void>;
   /** When a sign-in has ended (Google and Microsoft). */
   signInAgain(accountId: string): Promise<void>;
   disconnectAccount(accountId: string): Promise<void>;
+  /** `token`: the user's API token; empty to sign in in the browser, with Windar's key. */
   connectTodoist(token: string): Promise<void>;
   disconnectTodoist(): Promise<void>;
   /** Also with a new token: the chosen repositories stay. */
   connectGitHub(token: string): Promise<void>;
+  /** The code to type on GitHub's page (the help topic "github_device"). */
+  startGitHubSignIn(): Promise<string>;
+  /** Resolves once the user has typed it. */
+  finishGitHubSignIn(): Promise<void>;
+  /** Opens GitHub's page to choose what Windar's app can see. */
+  chooseGitHubRepositories(): Promise<void>;
   disconnectGitHub(): Promise<void>;
   /** Every repository to choose from, and whether each is shown. */
   githubRepositories(): Promise<ShowOption[]>;

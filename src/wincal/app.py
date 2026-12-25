@@ -45,6 +45,7 @@ from .desktop.region import windows_info
 from .desktop.toasts import Toaster
 from .desktop.tray import Tray
 from .notifications import NotificationService, SentLog
+from .services.app_keys import load_app_keys
 from .services.errors import ServiceError
 from .services.google_auth import GoogleAuth
 from .services.ics import IcsService
@@ -314,7 +315,7 @@ def _start_notifications(
 
 
 def _connect_google_cli(auth: GoogleAuth) -> int:
-    if not auth.is_configured():
+    if not auth.can_sign_in():
         print(f"Put the Google OAuth client file (Desktop app) at:\n  {auth.client_secret_path}")
         return 1
     auth.authorize()
@@ -363,7 +364,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     pinning.make_process_dpi_aware()
     config = load_config(paths.config_dir() / "config.toml")
     secrets = KeyringStore()
-    google_auth = GoogleAuth(paths.config_dir() / "client_secret.json", secrets)
+    app_keys = load_app_keys()
+    google_auth = GoogleAuth(paths.config_dir() / "client_secret.json", secrets, windar_key=app_keys.google)
     cache = Cache(paths.data_dir() / "cache.sqlite3")
     ics = IcsService(paths.config_dir() / "calendar_links.json", secrets)
     visibility = Visibility(paths.config_dir() / "visibility.json")
@@ -377,6 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ics=ics,
         visibility=visibility,
         accounts_file=paths.config_dir() / "accounts.json",
+        app_keys=app_keys,
     )
 
     if args.connect_google or args.connect_todoist:

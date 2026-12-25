@@ -70,9 +70,10 @@ it("counts a service once, however many links it has", () => {
   const link = (service: "outlook" | "moodle") => ({ id: "", name: "", color: "", service });
   expect(
     connectedServices({
-      google: { configured: true, connected: true },
-      todoist: { connected: false },
-      github: { connected: true },
+      google: { configured: true, connected: true, oneClick: false },
+      microsoft: { oneClick: false },
+      todoist: { connected: false, oneClick: false },
+      github: { connected: true, oneClick: false, signedIn: false },
       links: [link("outlook"), link("outlook"), link("moodle")],
       accounts: [
         { id: "google", service: "google", name: "a", connected: true },

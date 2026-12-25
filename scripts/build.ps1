@@ -5,10 +5,12 @@
 .EXAMPLE
     .\scripts\build.ps1            # everything; the installer lands in dist\Windar-Setup-<version>.exe
     .\scripts\build.ps1 -NoInstaller
+    .\scripts\build.ps1 -Public    # for everyone: stops without Windar's public keys
 #>
 [CmdletBinding()]
 param(
-    [switch]$NoInstaller
+    [switch]$NoInstaller,
+    [switch]$Public
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -22,6 +24,8 @@ function Invoke-Step([string]$name, [scriptblock]$command) {
     if ($LASTEXITCODE -ne 0) { throw "$name failed (exit code $LASTEXITCODE)" }
 }
 
+$publicOnly = if ($Public) { @('--public') } else { @() }
+Invoke-Step 'Check the sign-in keys' { uv run python packaging/check_keys.py @publicOnly }
 Invoke-Step 'Build the UI' { pnpm --dir frontend build }
 Invoke-Step 'Prepare icon and version info' { uv run python packaging/prepare.py }
 Invoke-Step 'Bundle Windar.exe' {

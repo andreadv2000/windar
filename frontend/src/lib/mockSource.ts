@@ -637,9 +637,10 @@ export class MockSource implements DataSource {
   private picked = 0;
   private linksAdded = 0;
   private connections: ConnectionStatus = {
-    google: { configured: false, connected: false },
-    todoist: { connected: true },
-    github: { connected: false },
+    google: { configured: false, connected: false, oneClick: true },
+    microsoft: { oneClick: true },
+    todoist: { connected: true, oneClick: true },
+    github: { connected: false, oneClick: true, signedIn: false },
     links: [],
     accounts: [],
   };
@@ -760,7 +761,20 @@ export class MockSource implements DataSource {
   async connectGitHub(token: string): Promise<void> {
     if (token.trim().length < 10) throw new Error("GitHub did not accept this token");
     this.connections.github.connected = true;
+    this.connections.github.signedIn = false;
   }
+
+  async startGitHubSignIn(): Promise<string> {
+    return "WDJB-MJHT";
+  }
+
+  async finishGitHubSignIn(): Promise<void> {
+    await new Promise((r) => setTimeout(r, 4000));
+    this.connections.github.connected = true;
+    this.connections.github.signedIn = true;
+  }
+
+  async chooseGitHubRepositories(): Promise<void> {}
 
   async disconnectGitHub(): Promise<void> {
     this.connections.github.connected = false;
@@ -783,7 +797,7 @@ export class MockSource implements DataSource {
   }
 
   async connectMicrosoft(clientId: string): Promise<void> {
-    if (!/^[0-9a-f-]{36}$/i.test(clientId.trim()))
+    if (clientId && !/^[0-9a-f-]{36}$/i.test(clientId.trim()))
       throw new Error("This is not an application ID: it looks like 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f");
     await new Promise((r) => setTimeout(r, 800));
     this.addAccount("microsoft", "me@example.com");
@@ -803,7 +817,8 @@ export class MockSource implements DataSource {
   }
 
   async connectTodoist(token: string): Promise<void> {
-    if (token.trim().length < 10) throw new Error("Todoist did not accept this token");
+    if (!token) await new Promise((r) => setTimeout(r, 800));
+    else if (token.trim().length < 10) throw new Error("Todoist did not accept this token");
     this.connections.todoist.connected = true;
   }
 

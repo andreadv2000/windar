@@ -5,6 +5,7 @@ steps, with links to the right pages. This page has the same steps, with more ba
 
 ![My calendars, with a guide for each service](images/services.webp)
 
+- [Signing in with one click](#signing-in-with-one-click)
 - [Google Calendar](#google-calendar)
 - [Outlook.com and Microsoft 365](#outlookcom-and-microsoft-365)
 - [Apple iCloud](#apple-icloud)
@@ -14,9 +15,25 @@ steps, with links to the right pages. This page has the same steps, with more ba
 - [More than one account](#more-than-one-account)
 - [Photo scan with Claude (optional)](#photo-scan-with-claude-optional)
 
+## Signing in with one click
+
+If your copy of Windar has its own key for the service, the guide is a single button: press **Sign in with
+Google**, **Sign in with Microsoft** or **Sign in with Todoist** and approve in the browser. The link under the
+button (**Use a key of your own**, or **Use an API token** for Todoist) opens the steps below. Copies without Windar's keys, such as those built from the source, show only
+those steps.
+
+- An account keeps the key it was connected with. To change it, disconnect the account and connect it again.
+- For Google, leave ticked the permissions for your events and for the list of your calendars: without them
+  Windar does not connect the account. Without the other two you cannot attach files or see when guests are busy.
+- For GitHub, press **Sign in with GitHub**, copy the code that appears and type it on GitHub's page. Then, in **My
+  calendars**, press **Choose repositories on GitHub** and pick those Windar can read. The link under the button is
+  **Use an access token**. To take the access back, remove Windar on GitHub under Settings > Applications.
+- For Todoist, allow full access: with read-only access Windar does not connect the account.
+- When the first Google account moves to Windar's key, your key file is kept as `client_secret-unused.json`.
+
 ## Google Calendar
 
-You need your own OAuth client once (free). For your own account, Google's
+With a key of your own, you need an OAuth client once (free). For your own account, Google's
 [setup for personal use](https://support.google.com/cloud/answer/15544987) is the short way: no
 verification, no "unverified app" warning and no sign-in that expires after 7 days. The **Google
 Calendar** guide in Windar follows it:
@@ -58,7 +75,7 @@ itself). If you connected before attachments existed, disconnect and sign in aga
 
 > **Beta.** This connection has been tested with a simulated service, not yet with real accounts.
 
-The **Outlook.com** guide takes you through it. Microsoft wants an app registered by you: in
+The **Outlook.com** guide takes you through it. With a key of your own, Microsoft wants an app registered by you: in
 [App registrations](https://entra.microsoft.com), with a free Azure account, register one for "Any Entra ID
 Tenant + Personal Microsoft accounts" and add the redirect address `http://localhost` under **Mobile and
 desktop applications**. Paste its *Application (client) ID* into the guide and sign in in the browser.
@@ -78,12 +95,12 @@ event, attach files or move it to another calendar.
 
 ## Todoist
 
-Copy your API token from Todoist > Settings > Integrations > Developer, paste it at the end of the
+With an API token of your own, copy it from Todoist > Settings > Integrations > Developer, paste it at the end of the
 **Todoist** guide and press **Connect**. You can also run `uv run wincal --connect-todoist`.
 
 ## GitHub
 
-Windar only reads from GitHub, with a fine-grained access token:
+Windar only reads from GitHub. With an access token of your own, use a fine-grained one:
 
 1. On GitHub open [a new fine-grained token](https://github.com/settings/personal-access-tokens/new). Give it
    a name and an expiration.
@@ -117,7 +134,7 @@ Credential Manager, because it usually works like a password.
 ## More than one account
 
 In **My calendars**, open a connected service and press **Add another account**. A "personal use" Google key
-works only for the account that made it, so each Google account needs its own. A calendar shared between two
+works only for the account that made it, so with keys of your own each Google account needs one. A calendar shared between two
 Google accounts is shown once. An event cannot move to another account.
 
 ## Photo scan with Claude (optional)

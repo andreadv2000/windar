@@ -127,6 +127,9 @@ def test_only_public_methods_are_exposed(api: tuple[Api, Env]) -> None:
         "add_calendar_link",
         "remove_calendar_link",
         "open_help",
+        "start_github_sign_in",
+        "finish_github_sign_in",
+        "choose_github_repositories",
         "open_main_window",
         "open_form",
         "open_details",
@@ -288,9 +291,10 @@ def test_windows_and_change_notices(tmp_path: Path) -> None:
 def test_connection_status_and_disconnect(api: tuple[Api, Env]) -> None:
     bridge, _ = api
     assert bridge.connection_status() == {
-        "google": {"configured": True, "connected": True},
-        "todoist": {"connected": True},
-        "github": {"connected": False},
+        "google": {"configured": True, "connected": True, "oneClick": False},
+        "microsoft": {"oneClick": False},
+        "todoist": {"connected": True, "oneClick": False},
+        "github": {"connected": False, "oneClick": False, "signedIn": False},
         "links": [],
         "accounts": [{"id": "google", "service": "google", "name": "", "connected": True}],
     }

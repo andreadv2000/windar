@@ -52,6 +52,59 @@ export const ITALIAN_GUIDES: Record<string, string> = {
   "You copied the address of a web page. Go back and copy the link that serves the calendar itself, often ending in .ics.":
     "Hai copiato l’indirizzo di una pagina web. Torna indietro e copia il link del calendario vero e proprio, che spesso finisce in .ics.",
 
+  // With Windar's own key
+  "Use a key of your own": "Usa una tua chiave",
+  "Sign in without a key": "Accedi senza chiave",
+  "Use an API token": "Usa un token API",
+  "Use an access token": "Usa un token di accesso",
+  "Sign in with GitHub": "Accedi con GitHub",
+  "GitHub is connected": "GitHub è collegato",
+  "Your code": "Il tuo codice",
+  "Copy the code and open GitHub": "Copia il codice e apri GitHub",
+  "Choose repositories on GitHub": "Scegli i repository su GitHub",
+  "Choose on GitHub which repositories Windar can read.":
+    "Scegli su GitHub quali repository può leggere Windar.",
+  "You confirm a short code on GitHub’s own page, in your browser. There is no token to create.":
+    "Confermi un breve codice sulla pagina di GitHub, nel browser. Non c’è nessun token da creare.",
+  "GitHub shows Windar only the repositories you allow. Press Choose repositories on GitHub to add it. Forks and archived repositories are left out.":
+    "GitHub mostra a Windar solo i repository che consenti. Premi Scegli i repository su GitHub per aggiungerlo. Fork e repository archiviati sono esclusi.",
+  "The repositories of an organization": "I repository di un’organizzazione",
+  "Its owners decide which apps can read them. GitHub sends them your request.":
+    "I proprietari decidono quali app possono leggerli. GitHub inoltra loro la tua richiesta.",
+  "The code has expired": "Il codice è scaduto",
+  "It lasts 15 minutes. Press the button again for a new one.":
+    "Dura 15 minuti. Premi di nuovo il pulsante per averne uno nuovo.",
+  "Windar shows a code. Copy it, type it on GitHub’s page and press Authorize.":
+    "Windar mostra un codice. Copialo, inseriscilo nella pagina di GitHub e premi Authorize.",
+  "Come back here, then choose on GitHub which repositories Windar can read.":
+    "Torna qui, poi scegli su GitHub quali repository può leggere Windar.",
+  "Sign in with Todoist": "Accedi con Todoist",
+  "You sign in on Todoist’s own page, in your browser. There is nothing to create or copy.":
+    "Accedi sulla pagina di Todoist, nel browser. Non c’è niente da creare o copiare.",
+  "The sign-in is kept in Windows Credential Manager.":
+    "L’accesso è conservato in Gestione credenziali di Windows.",
+  "Windar asks for full access": "Windar chiede l’accesso completo",
+  "On Todoist’s page you chose read-only access. Sign in again and choose full access: Windar also changes and completes tasks.":
+    "Nella pagina di Todoist hai scelto la sola lettura. Accedi di nuovo e scegli l’accesso completo: Windar modifica e completa anche le attività.",
+  "Your browser opens. Sign in to Todoist if it asks, then allow full access.":
+    "Si apre il browser. Accedi a Todoist se te lo chiede, poi consenti l’accesso completo.",
+  "You sign in on Google’s own page, in your browser. There is nothing to create or copy.":
+    "Accedi sulla pagina di Google, nel browser. Non c’è niente da creare o copiare.",
+  "You sign in on Microsoft’s own page, in your browser. There is nothing to create or copy.":
+    "Accedi sulla pagina di Microsoft, nel browser. Non c’è niente da creare o copiare.",
+  "“Google hasn’t verified this app”": "“Google non ha verificato questa app”",
+  "Google shows this until it has finished checking Windar. To go on, press Advanced and then the link to Windar.":
+    "Google lo mostra finché non ha finito di controllare Windar. Per proseguire premi Avanzate e poi il link a Windar.",
+  "Google blocks the access": "Google blocca l’accesso",
+  "A work or school can decide which apps may sign in: ask its administrator. You can also use a key of your own.":
+    "Un’azienda o una scuola può decidere quali app possono accedere: chiedi al suo amministratore. Puoi anche usare una tua chiave.",
+  "You closed the browser before the end": "Hai chiuso il browser prima della fine",
+  "Nothing has changed. Press the button again.": "Non è cambiato nulla. Premi di nuovo il pulsante.",
+  "Your browser opens. Pick the account whose calendar you want.":
+    "Si apre il browser. Scegli l’account di cui vuoi il calendario.",
+  "With a work or school account, its administrator may have to approve Windar first.":
+    "Con un account di lavoro o scuola, l’amministratore potrebbe dover prima approvare Windar.",
+
   // Google
   "Connect Google Calendar": "Collega Google Calendar",
   "Read, add and edit events": "Leggi, aggiungi e modifica eventi",

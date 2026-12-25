@@ -37,17 +37,18 @@ from .models import (
     Task,
 )
 from .services import github
+from .services.app_keys import AppKeys
 from .services.errors import AuthRequired, Conflict, Forbidden, ServiceError, ServiceUnavailable
 from .services.event_api import NO_ATTACHMENTS, NO_FREE_BUSY_HERE, Busy
-from .services.github import GitHubClient
+from .services.github import GitHubAuth, GitHubClient
 from .services.google_auth import GoogleAuth
 from .services.google_calendar import GoogleCalendarClient, Saved, local_midnight, new_event_id
 from .services.google_drive import GoogleDriveClient
 from .services.ics import CALENDAR_PREFIX, IcsService
 from .services.journal import Journal
-from .services.secrets import GITHUB_TOKEN, TODOIST_TOKEN, SecretStore
+from .services.secrets import GITHUB_SIGN_IN, GITHUB_TOKEN, TODOIST_SIGN_IN, TODOIST_TOKEN, SecretStore
 from .services.steps import Steps
-from .services.todoist import TodoistClient
+from .services.todoist import TodoistAuth, TodoistClient
 from .visibility import Visibility, google_key, ics_key, project_key, section_key
 
 log = logging.getLogger(__name__)
@@ -67,9 +68,9 @@ GITHUB_READ_ONLY = "Windar only reads from GitHub. Open it there to change it."
 OTHER_ACCOUNT = "An event cannot move to another account. Add it there and delete it here."
 type Listed = list[tuple[Calendar, bool]]
 """Calendars, and whether each is checked in its service."""
-TodoistFactory = Callable[[str], TodoistClient]
+TodoistFactory = Callable[[str | Callable[[], str]], TodoistClient]
 GoogleFactory = Callable[[GoogleAuth], GoogleCalendarClient]
-GitHubFactory = Callable[[str], GitHubClient]
+GitHubFactory = Callable[[str | Callable[[], str]], GitHubClient]
 DriveFactory = Callable[[GoogleAuth], GoogleDriveClient]
 
 
@@ -98,9 +99,11 @@ class SyncService:
         ics: IcsService | None = None,
         visibility: Visibility | None = None,
         accounts_file: Path | None = None,
+        app_keys: AppKeys | None = None,
         clock: Clock = lambda: datetime.now(UTC),
     ) -> None:
-        """`google_auth`: the first Google account. `accounts_file`: where the others are listed."""
+        """`google_auth`: the first Google account. `accounts_file`: where the others are listed.
+        `app_keys`: Windar's own, for Todoist, GitHub and the accounts after the first."""
         self._ics = ics
         self._visibility = visibility
         self._config = config
@@ -110,14 +113,17 @@ class SyncService:
         first = Account(
             FIRST, "google", "", google_auth, google_factory(google_auth), drive_factory(google_auth)
         )
-        self.accounts = Accounts(first, secrets, accounts_file)
+        self.accounts = Accounts(first, secrets, accounts_file, app_keys)
         self._todoist_factory = todoist_factory
+        self._todoist_auth = TodoistAuth(self.accounts.app_keys.todoist, secrets, TODOIST_SIGN_IN)
         self._github_factory = github_factory
+        self._github_auth = GitHubAuth(self.accounts.app_keys.github, secrets, GITHUB_SIGN_IN)
         self._clock = clock
         # _fetch_lock: one refresh at a time. _lock: short cache read-modify-writes, never held over the
         # network, so a slow refresh does not block a task toggle.
         self._fetch_lock = threading.Lock()
         self._lock = threading.RLock()
+        self._todoist_signing_in = threading.Lock()  # one browser page at a time
         self._todoist_client: tuple[str, TodoistClient] | None = None
         self._github_client: tuple[str, GitHubClient] | None = None
         # Changes made while a refresh is running, reapplied to its (older) result.
@@ -133,6 +139,7 @@ class SyncService:
         self._completed: tuple[datetime, list[Task]] | None = None
 
     def close(self) -> None:
+        self._github_auth.give_up()
         with self._lock:
             if self._todoist_client:
                 self._todoist_client[1].close_connection()
@@ -261,7 +268,10 @@ class SyncService:
         keeps what was last known."""
         client = self._github()
         repositories = self._github_shown()
-        if client is None or not repositories:
+        if not repositories:
+            return False, [], [], []
+        if client is None:  # disconnecting forgets the chosen ones: the sign-in has ended
+            signed_out.append(self._github_ended())
             return False, [], [], []
         with ThreadPoolExecutor(max_workers=4) as pool:
             reading = [pool.submit(self._github_events, client, name) for name in repositories]
@@ -294,8 +304,14 @@ class SyncService:
             old_tasks = previous.undated if previous else []
             reviews = [t for t in old_tasks if t.project_id in shown]
         if ended:
-            signed_out.append("GitHub needs a new token")
+            self._github_auth.invalidate()  # GitHub may have dropped it before its hours were over
+            signed_out.append(self._github_ended())
         return offline, [github.calendar_of(name) for name in repositories], events, reviews
+
+    def _github_ended(self) -> str:
+        if self._secrets.get(GITHUB_TOKEN) is None:
+            return "GitHub needs you to sign in again"
+        return "GitHub needs a new token"
 
     def _github_events(self, client: GitHubClient, repository: str) -> list[Event]:
         milestones = client.milestones(repository) if self._github_kind("milestones") else []
@@ -316,6 +332,7 @@ class SyncService:
                 local_midnight(start), local_midnight(min(end, today + timedelta(days=8)))
             )
         except AuthRequired:
+            self._todoist_auth.invalidate()  # Todoist may have dropped it before its hour was over
             return "needs_auth", []
         except ServiceUnavailable:
             log.warning("Todoist unreachable", exc_info=True)
@@ -530,7 +547,8 @@ class SyncService:
         try:
             found = client.repositories()
         except AuthRequired as exc:
-            raise AuthRequired("GitHub needs a new token") from exc
+            self._github_auth.invalidate()
+            raise AuthRequired(self._github_ended()) from exc
         except ServiceError as exc:
             log.warning("Could not list the GitHub repositories", exc_info=True)
             raise ServiceError("GitHub unavailable") from exc
@@ -547,25 +565,34 @@ class SyncService:
         self._visibility.set(key, shown)
 
     def _todoist(self) -> TodoistClient | None:
-        """One client (one connection pool) per token, rebuilt when the token changes."""
-        token = self._secrets.get(TODOIST_TOKEN)
+        """One client (one connection pool) per token, rebuilt when the token changes. The sign-in is one:
+        its client asks for the token of the moment."""
+        signed_in = self._todoist_auth.is_authorized()
+        token = TODOIST_SIGN_IN if signed_in else self._secrets.get(TODOIST_TOKEN)
         with self._lock:
             if self._todoist_client and self._todoist_client[0] != token:
                 self._todoist_client[1].close_connection()
                 self._todoist_client = None
             if token and self._todoist_client is None:
-                self._todoist_client = (token, self._todoist_factory(token))
+                self._todoist_client = (
+                    token,
+                    self._todoist_factory(self._todoist_auth.access_token if signed_in else token),
+                )
             return self._todoist_client[1] if self._todoist_client else None
 
     def _github(self) -> GitHubClient | None:
         """Like _todoist."""
-        token = self._secrets.get(GITHUB_TOKEN)
+        signed_in = self._github_auth.is_authorized()
+        token = GITHUB_SIGN_IN if signed_in else self._secrets.get(GITHUB_TOKEN)
         with self._lock:
             if self._github_client and self._github_client[0] != token:
                 self._github_client[1].close_connection()
                 self._github_client = None
             if token and self._github_client is None:
-                self._github_client = (token, self._github_factory(token))
+                self._github_client = (
+                    token,
+                    self._github_factory(self._github_auth.access_token if signed_in else token),
+                )
             return self._github_client[1] if self._github_client else None
 
     def _connected_todoist(self) -> TodoistClient:
@@ -1204,6 +1231,15 @@ class SyncService:
             raise AuthRequired("Empty Todoist token")
         self._todoist_factory(token).check_token()
         self._secrets.set(TODOIST_TOKEN, token)
+        self._todoist_auth.sign_out()
+
+    def sign_in_todoist(self) -> None:
+        """In the browser, with Windar's own key. In place of the API token, if there is one."""
+        if not self.accounts.app_keys.todoist:
+            raise ServiceError("This copy of Windar needs a key of your own to sign in.")
+        with self._todoist_signing_in:
+            self._todoist_auth.authorize()
+        self._secrets.delete(TODOIST_TOKEN)
 
     def disconnect_account(self, account_id: str) -> None:
         self.accounts.remove(account_id)
@@ -1225,11 +1261,12 @@ class SyncService:
         ]
 
     def disconnect_todoist(self) -> None:
+        self._todoist_auth.sign_out()
         self._secrets.delete(TODOIST_TOKEN)
         self.forget("todoist")
 
     def todoist_connected(self) -> bool:
-        return self._secrets.get(TODOIST_TOKEN) is not None
+        return self._todoist_auth.is_authorized() or self._secrets.get(TODOIST_TOKEN) is not None
 
     def connect_github(self, token: str) -> None:
         token = token.strip()
@@ -1243,16 +1280,33 @@ class SyncService:
         finally:
             client.close_connection()
         self._secrets.set(GITHUB_TOKEN, token)
+        self._github_auth.sign_out()
+
+    def start_github_sign_in(self) -> str:
+        """The code to type on GitHub's page; then finish_github_sign_in. The chosen repositories stay."""
+        if not self.accounts.app_keys.github:
+            raise ServiceError("This copy of Windar needs a key of your own to sign in.")
+        return self._github_auth.start()
+
+    def finish_github_sign_in(self) -> None:
+        """Waits for the user. In place of the token, if there is one."""
+        self._github_auth.finish()
+        self._secrets.delete(GITHUB_TOKEN)
 
     def disconnect_github(self) -> None:
         """The names of the chosen repositories go too: they can be private."""
+        self._github_auth.sign_out()
         self._secrets.delete(GITHUB_TOKEN)
         if self._visibility:
             for key in self._visibility.chosen(github.PREFIX):
                 self._visibility.forget(key)
 
     def github_connected(self) -> bool:
-        return self._secrets.get(GITHUB_TOKEN) is not None
+        return self.github_signed_in() or self._secrets.get(GITHUB_TOKEN) is not None
+
+    def github_signed_in(self) -> bool:
+        """With Windar's app, not with a token."""
+        return self._github_auth.is_authorized()
 
 
 def _new_event_ids(steps: Steps) -> dict[str, str]:

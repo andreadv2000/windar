@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from .account_ids import FIRST, account_id_of
 from .models import Answer, Calendar, Event, NewEvent, Scope, SeriesInfo
+from .services.app_keys import AppKeys
 from .services.errors import AuthRequired, ServiceError
 from .services.event_api import Busy
 from .services.google_auth import GoogleAuth
@@ -211,7 +212,7 @@ class _Saved(BaseModel):
     service: AccountService
     name: str = ""
     client_id: str = ""
-    """Microsoft: the user's own app registration. Not a secret."""
+    """Microsoft: the app registration it signed in with, Windar's or the user's own. Not a secret."""
 
 
 _ACCOUNTS = TypeAdapter(list[_Saved])
@@ -221,7 +222,14 @@ class Accounts:
     """Thread-safe. `path`: where the accounts after the first are listed; their sign-ins are in
     Credential Manager. Google key files are beside it."""
 
-    def __init__(self, first: Account, secrets: SecretStore, path: Path | None = None) -> None:
+    def __init__(
+        self,
+        first: Account,
+        secrets: SecretStore,
+        path: Path | None = None,
+        app_keys: AppKeys | None = None,
+    ) -> None:
+        self.app_keys = app_keys or AppKeys()
         self._first = first
         self._secrets = secrets
         self._path = path
@@ -245,7 +253,7 @@ class Accounts:
         key = saved.id
         auth: AccountAuth
         if saved.service == "google":
-            auth = google = GoogleAuth(self.key_file(key), self._secrets, f"{GOOGLE_REFRESH_TOKEN}:{key}")
+            auth = google = self._google_auth(key)
             client: CalendarClient = GoogleCalendarClient(google.access_token)
             drive = GoogleDriveClient(google.access_token)
             return Account(key, "google", saved.name, auth, PrefixedClient(f"{key}:", client), drive)
@@ -257,8 +265,12 @@ class Accounts:
             client = CalendarClient(ICloudApi(icloud))
         return Account(key, saved.service, saved.name, auth, PrefixedClient(f"{key}:", client))
 
+    def _google_auth(self, account_id: str) -> GoogleAuth:
+        key = f"{GOOGLE_REFRESH_TOKEN}:{account_id}"
+        return GoogleAuth(self.key_file(account_id), self._secrets, key, self.app_keys.google)
+
     def key_file(self, account_id: str) -> Path:
-        """The OAuth client file of a Google account after the first."""
+        """The user's own OAuth client file for a Google account after the first."""
         if self._path is None:
             raise ServiceError("More accounts are not available")
         return self._path.with_name(f"client_secret-{account_id}.json")
@@ -326,25 +338,30 @@ class Accounts:
         """The OAuth client file for the next Google account."""
         GoogleAuth(self.new_key_file(), self._secrets, "").use_client_file_of(source)
 
-    def connect_google(self) -> Account:
-        """One more Google account: with the key file chosen for it, else with the first account's."""
+    def connect_google(self, *, one_click: bool = False) -> Account:
+        """One more Google account. `one_click`: with Windar's key; else with the key file chosen for it, or
+        the first account's."""
         with self._connecting:
             new_id = self.new_id("google")
-            auth = GoogleAuth(self.key_file(new_id), self._secrets, f"{GOOGLE_REFRESH_TOKEN}:{new_id}")
+            auth = self._google_auth(new_id)
             chosen = self.new_key_file()
             first = cast("GoogleAuth", self._first.auth).client_secret_path
             try:
-                auth.use_client_file_of(chosen if chosen.is_file() else first)
-                auth.authorize()
+                if not one_click:
+                    auth.use_client_file_of(chosen if chosen.is_file() else first)
+                auth.authorize(one_click=one_click)
                 account = self._add(_Saved(id=new_id, service="google", name=google_address(auth)))
             except Exception:
                 auth.sign_out()
                 auth.client_secret_path.unlink(missing_ok=True)
                 raise
-            chosen.unlink(missing_ok=True)
+            if not one_click:
+                chosen.unlink(missing_ok=True)
             return account
 
-    def connect_microsoft(self, client_id: str) -> Account:
+    def connect_microsoft(self, client_id: str = "") -> Account:
+        """`client_id`: of the user's own app registration; empty for Windar's."""
+        client_id = client_id or self.app_keys.microsoft
         with self._connecting:
             new_id = self.new_id("microsoft")
             auth = MicrosoftAuth(client_id, self._secrets, f"microsoft_token:{new_id}")

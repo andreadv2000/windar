@@ -52,6 +52,20 @@ export const ITALIAN_MESSAGES: Record<string, string> = {
   "Disconnect this account and connect it again.": "Scollega questo account e collegalo di nuovo.",
   "This is not an application ID: it looks like {}": "Questo non è un ID applicazione: ha la forma {}",
   "Microsoft sign-in was not completed": "L’accesso a Microsoft non è stato completato",
+  "The administrator of your work or school has to approve Windar first.":
+    "L’amministratore della tua azienda o scuola deve prima approvare Windar.",
+  "GitHub sign-in was not completed": "L’accesso a GitHub non è stato completato",
+  "GitHub gave no code to sign in with": "GitHub non ha dato un codice per accedere",
+  "Todoist sign-in was not completed": "L’accesso a Todoist non è stato completato",
+  "Todoist sign-in expired": "L’accesso a Todoist è scaduto",
+  "Windar needs to change your tasks too. Sign in again and choose full access.":
+    "Windar deve poter anche modificare le tue attività. Accedi di nuovo e scegli l’accesso completo.",
+  "This copy of Windar needs a key of your own to sign in.":
+    "Questa copia di Windar richiede una tua chiave per accedere.",
+  "Windar needs permission to see and change your events. Sign in again and leave it ticked.":
+    "Windar ha bisogno del permesso di vedere e modificare i tuoi eventi. Accedi di nuovo e lascialo selezionato.",
+  "Windar needs permission to see the list of your calendars. Sign in again and leave it ticked.":
+    "Windar ha bisogno del permesso di vedere l’elenco dei tuoi calendari. Accedi di nuovo e lascialo selezionato.",
   "Microsoft sign-in expired": "L’accesso a Microsoft è scaduto",
   "iCloud did not say where the calendars are": "iCloud non ha indicato dove sono i calendari",
   "{} answered with something unexpected": "{} ha dato una risposta inattesa",

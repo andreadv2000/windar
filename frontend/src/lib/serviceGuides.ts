@@ -603,7 +603,132 @@ export const ACCOUNT_GUIDES: Partial<Record<ServiceId, Service>> = {
   },
 };
 
-export function guideOf(id: ServiceId, account: boolean): Service {
+const BROWSER_CLOSED: Trouble = {
+  problem: "You closed the browser before the end",
+  fix: "Nothing has changed. Press the button again.",
+};
+const COME_BACK = "When the page says Windar is connected, close the tab and come back here.";
+
+/** To sign in with Windar's own key, where it has one: one step, nothing to create. The headings are those of
+ * the other guides. */
+export const ONE_CLICK_GUIDES: Partial<Record<ServiceId, Service>> = {
+  google: {
+    ...SERVICES.google,
+    intro: "You sign in on Google’s own page, in your browser. There is nothing to create or copy.",
+    need: ["The Google account whose calendar you want to see."],
+    trouble: [
+      {
+        problem: "“Google hasn’t verified this app”",
+        fix: "Google shows this until it has finished checking Windar. To go on, press Advanced and then the link to Windar.",
+      },
+      {
+        problem: "Google blocks the access",
+        fix: "A work or school can decide which apps may sign in: ask its administrator. You can also use a key of your own.",
+      },
+      BROWSER_CLOSED,
+    ],
+    steps: [
+      {
+        title: "Sign in",
+        text: [
+          "Your browser opens. Pick the account whose calendar you want.",
+          "Leave every permission ticked, then press Continue.",
+          COME_BACK,
+        ],
+        action: "signin",
+      },
+    ],
+  },
+  outlook: {
+    ...(ACCOUNT_GUIDES.outlook as Service),
+    intro: "You sign in on Microsoft’s own page, in your browser. There is nothing to create or copy.",
+    need: [
+      "An Outlook.com or Microsoft 365 account.",
+      "With a work or school account, its administrator may have to approve Windar first.",
+    ],
+    trouble: [
+      {
+        problem: "“Need admin approval”",
+        fix: "Your work or school decides which apps can sign in. Ask its administrator, or use the read-only link.",
+      },
+      BROWSER_CLOSED,
+    ],
+    steps: [
+      {
+        title: "Sign in",
+        text: ["Your browser opens. Pick the account whose calendar you want and accept.", COME_BACK],
+        action: "microsoft",
+      },
+    ],
+  },
+  todoist: {
+    ...SERVICES.todoist,
+    intro: "You sign in on Todoist’s own page, in your browser. There is nothing to create or copy.",
+    need: ["A Todoist account, free or paid."],
+    access: [
+      "Read your tasks, projects and sections.",
+      "Add, edit, complete and delete tasks when you do it in Windar.",
+      "The sign-in is kept in Windows Credential Manager.",
+    ],
+    trouble: [
+      {
+        problem: "Windar asks for full access",
+        fix: "On Todoist’s page you chose read-only access. Sign in again and choose full access: Windar also changes and completes tasks.",
+      },
+      BROWSER_CLOSED,
+    ],
+    steps: [
+      {
+        title: "Sign in",
+        text: ["Your browser opens. Sign in to Todoist if it asks, then allow full access.", COME_BACK],
+        action: "signin",
+      },
+    ],
+  },
+  github: {
+    ...SERVICES.github,
+    intro: "You confirm a short code on GitHub’s own page, in your browser. There is no token to create.",
+    need: ["A GitHub account."],
+    access: [
+      "Read the milestones, releases and pull requests of the repositories you choose.",
+      "It cannot change anything on GitHub.",
+      "The sign-in is kept in Windows Credential Manager.",
+    ],
+    trouble: [
+      {
+        problem: "A repository is not in the list",
+        fix: "GitHub shows Windar only the repositories you allow. Press Choose repositories on GitHub to add it. Forks and archived repositories are left out.",
+      },
+      {
+        problem: "The repositories of an organization",
+        fix: "Its owners decide which apps can read them. GitHub sends them your request.",
+      },
+      {
+        problem: "The code has expired",
+        fix: "It lasts 15 minutes. Press the button again for a new one.",
+      },
+    ],
+    steps: [
+      {
+        title: "Sign in",
+        text: [
+          "Windar shows a code. Copy it, type it on GitHub’s page and press Authorize.",
+          "Come back here, then choose on GitHub which repositories Windar can read.",
+        ],
+        action: "signin",
+      },
+    ],
+  },
+};
+
+/** Whether Windar's own key could connect it: not for a link. */
+export function hasOneClick(id: ServiceId, account: boolean): boolean {
+  return id in ONE_CLICK_GUIDES && (account || !isLinkService(id));
+}
+
+/** `oneClick`: with Windar's own key. */
+export function guideOf(id: ServiceId, account: boolean, oneClick = false): Service {
+  if (oneClick && hasOneClick(id, account)) return ONE_CLICK_GUIDES[id] as Service;
   return (account && ACCOUNT_GUIDES[id]) || SERVICES[id];
 }
 

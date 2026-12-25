@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { repeatLabel } from "../eventDraft";
 import { DEFAULT_SETTINGS, prefs } from "../prefs.svelte";
-import { ACCOUNT_GUIDES, LINK_COLORS, SERVICES } from "../serviceGuides";
+import { ACCOUNT_GUIDES, LINK_COLORS, ONE_CLICK_GUIDES, SERVICES } from "../serviceGuides";
 import { count, dateOrder, errorText, format, formatInside, message, shortDate, t } from ".";
 import { ITALIAN } from "./it";
 import { ITALIAN_GUIDES } from "./itGuides";
@@ -48,7 +48,7 @@ function used(): Set<string> {
       texts.add(text);
     }
   }
-  for (const s of [...Object.values(SERVICES), ...Object.values(ACCOUNT_GUIDES)]) {
+  for (const s of [SERVICES, ACCOUNT_GUIDES, ONE_CLICK_GUIDES].flatMap((g) => Object.values(g))) {
     const said = [s.heading, s.kind, s.leaving, s.intro, ...s.need, ...s.access, s.help.label];
     for (const { problem, fix } of s.trouble) said.push(fix, ...(/ /.test(problem) ? [problem] : []));
     for (const step of s.steps)

@@ -8,11 +8,12 @@ const progress = new Map<string, { done: boolean[]; open: number }>();
 <script lang="ts">
 import { count, errorText, language, type Noun, t } from "../../i18n";
 import { onMount } from "svelte";
-import { ACCOUNT_GUIDES, guideOf, isLinkService, LINK_COLORS } from "../../serviceGuides";
+import { ACCOUNT_GUIDES, guideOf, hasOneClick, isLinkService, LINK_COLORS } from "../../serviceGuides";
 import type { DataSource, HelpTopic } from "../../types";
 import ServiceLogo from "./ServiceLogo.svelte";
 
-/** The step-by-step guide to connect one service, ending with the step that connects it. */
+/** The step-by-step guide to connect one service, ending with the step that connects it. Where Windar has a
+ * key of its own there is only that step, and the full guide is for who prefers their own key. */
 interface Props {
   service: ServiceId;
   /** Its guide in ACCOUNT_GUIDES. */
@@ -30,12 +31,19 @@ let { service: id, account, onway, accounts, change, onfinish }: Props = $props(
 
 // The page is made anew for each service ({#key} in MainApp), so what it starts from never changes.
 // svelte-ignore state_referenced_locally
-const service = guideOf(id, account);
-// svelte-ignore state_referenced_locally
 const place = `${id} ${account}`;
-const twoWays = isLinkService(service.id) && service.id in ACCOUNT_GUIDES;
+/** With Windar's own key. null: not known yet whether it has one. */
+// svelte-ignore state_referenced_locally
+let oneClick = $state<boolean | null>(hasOneClick(id, account) ? null : false);
+/** The user can choose between Windar's key and their own. */
+let canChoose = $state(false);
+const service = $derived(guideOf(id, account, oneClick === true));
+// svelte-ignore state_referenced_locally
+const twoWays = isLinkService(id) && id in ACCOUNT_GUIDES;
 const saved = progress.get(place);
-let done = $state<boolean[]>(saved?.done ?? service.steps.map(() => false));
+/** Of the full guide. */
+// svelte-ignore state_referenced_locally
+let done = $state<boolean[]>(saved?.done ?? guideOf(id, account).steps.map(() => false));
 /** The unfolded step, -1 for none. */
 let open = $state(saved?.open ?? 0);
 let fileAdded = $state(false);
@@ -43,11 +51,14 @@ let busy = $state(false);
 let error = $state<string | null>(null);
 let success = $state<{ title: string; info: string } | null>(null);
 
+/** To type on GitHub's page, while Windar waits for that. */
+let code = $state<string | null>(null);
 let token = $state("");
 let clientId = $state("");
 let appleId = $state("");
 let password = $state("");
-let linkName = $state(isLinkService(service.id) && service.id !== "link" ? service.name : "");
+// svelte-ignore state_referenced_locally
+let linkName = $state(isLinkService(id) && id !== "link" ? service.name : "");
 let linkUrl = $state("");
 let linkColor = $state(LINK_COLORS[0].value);
 
@@ -58,17 +69,21 @@ $effect(() => {
 });
 
 onMount(async () => {
-  if (service.id !== "google" || account) return;
+  if (oneClick === false) return;
   try {
-    // The key from an earlier sign-in is still there: only the sign-in is left.
-    fileAdded = (await accounts.connectionStatus()).google.configured;
+    const status = await accounts.connectionStatus();
+    canChoose = status[id === "outlook" ? "microsoft" : (id as "google" | "todoist" | "github")].oneClick;
+    // The user's key from an earlier sign-in is still there: only the sign-in is left.
+    fileAdded = id === "google" && !account && status.google.configured;
     if (fileAdded && doneCount === 0) {
-      done = service.steps.map((s) => s.action !== "signin");
-      open = service.steps.length - 1;
+      const { steps } = guideOf(id, account);
+      done = steps.map((s) => s.action !== "signin");
+      open = steps.length - 1;
     }
   } catch (err) {
     error = errorText(err);
   }
+  oneClick = canChoose;
 });
 
 function finishStep(i: number): void {
@@ -101,6 +116,11 @@ const chooseFile = (i: number) =>
     finishStep(i);
   });
 
+function choose(windars: boolean): void {
+  oneClick = windars;
+  error = null;
+}
+
 async function celebrate(title: string, howMany: () => Promise<string>): Promise<void> {
   let info = "";
   try {
@@ -109,7 +129,7 @@ async function celebrate(title: string, howMany: () => Promise<string>): Promise
     // Connected all the same: the calendars page says what could not be loaded.
   }
   progress.delete(place);
-  done = service.steps.map(() => true);
+  if (!oneClick) done = service.steps.map(() => true);
   success = { title, info };
 }
 
@@ -117,16 +137,16 @@ const found = (n: number | undefined, what: Noun) => (n ? t`${count(n, what)} fo
 
 const signIn = () =>
   run(async () => {
-    await change((s) => s.connectGoogle(account));
+    await change((s) => s.connectGoogle(account, oneClick === true));
     await celebrate(t("Google Calendar is connected"), async () =>
       found((await accounts.showOptions()).google?.length, "calendar"),
     );
   });
 
-const connectAccount = (e: SubmitEvent) => {
-  e.preventDefault();
+const connectAccount = (e?: SubmitEvent) => {
+  e?.preventDefault();
   return run(async () => {
-    if (service.id === "outlook") await change((s) => s.connectMicrosoft(clientId.trim()));
+    if (service.id === "outlook") await change((s) => s.connectMicrosoft(oneClick ? "" : clientId.trim()));
     else await change((s) => s.connectICloud(appleId.trim(), password.trim()));
     password = "";
     const { name } = service;
@@ -147,13 +167,55 @@ const connectWithToken = (e: SubmitEvent) => {
       await celebrate(t`${service.name} is connected`, async () => t("Now choose the repositories to show."));
       return;
     }
-    await change((s) => s.connectTodoist(token));
-    token = "";
-    await celebrate(t("Todoist is connected"), async () =>
-      found((await accounts.showOptions()).todoist?.length, "project"),
-    );
+    await joinTodoist(token);
   });
 };
+
+/** `secret`: the API token, empty for the browser. */
+async function joinTodoist(secret: string): Promise<void> {
+  await change((s) => s.connectTodoist(secret));
+  token = "";
+  await celebrate(t("Todoist is connected"), async () =>
+    found((await accounts.showOptions()).todoist?.length, "project"),
+  );
+}
+
+const signInToGitHub = () =>
+  run(async () => {
+    try {
+      code = await accounts.startGitHubSignIn();
+      await change((s) => s.finishGitHubSignIn());
+    } finally {
+      code = null;
+    }
+    await celebrate(t("GitHub is connected"), async () => t("Now choose the repositories to show."));
+  });
+
+async function copyCode(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(code ?? "");
+  } catch {
+    // It can be selected, or typed by hand.
+  }
+  help("github_device");
+}
+
+/** With Windar's own key. */
+function signInOnce(): Promise<void> {
+  if (id === "google") return signIn();
+  if (id === "github") return signInToGitHub();
+  return id === "todoist" ? run(() => joinTodoist("")) : connectAccount();
+}
+
+const signInLabel = $derived(
+  id === "google"
+    ? t("Sign in with Google")
+    : id === "todoist"
+      ? t("Sign in with Todoist")
+      : id === "github"
+        ? t("Sign in with GitHub")
+        : t("Sign in with Microsoft"),
+);
 
 const addLink = (e: SubmitEvent) => {
   e.preventDefault();
@@ -172,12 +234,13 @@ function focusOnMount(node: HTMLElement): void {
 }
 </script>
 
+{#if oneClick !== null}
 <div class="page">
   <div class="guide">
     <div class="intro">
       <ServiceLogo service={service.id} size={52} />
       <p>{t(service.intro)}</p>
-      {#if language() !== "en"}<p>{t("The names of the buttons are those of the pages in English.")}</p>{/if}
+      {#if language() !== "en" && !oneClick}<p>{t("The names of the buttons are those of the pages in English.")}</p>{/if}
     </div>
 
     {#if twoWays}
@@ -187,6 +250,25 @@ function focusOnMount(node: HTMLElement): void {
       </div>
     {/if}
 
+    {#if oneClick}
+      <div class="one-click">
+        <ul>
+          {#each service.steps[0].text as line (line)}<li>{t(line)}</li>{/each}
+        </ul>
+        {#if code}
+          <p class="code" aria-label={t("Your code")}>{code}</p>
+          <button class="primary" onclick={copyCode}>{t("Copy the code and open GitHub")}</button>
+          <p class="waiting" role="status"><span class="spinner" aria-hidden="true"></span>{t("Waiting for the browser…")}</p>
+        {:else}
+        <button class="primary" disabled={busy} onclick={signInOnce}>
+          {#if busy}<span class="spinner" aria-hidden="true"></span>{/if}
+          {busy ? t("Waiting for the browser…") : signInLabel}
+        </button>
+        {/if}
+        {#if error}<p class="error" role="alert">{error}</p>{/if}
+      </div>
+      <button class="text-link" disabled={busy} onclick={() => choose(false)}>{id === "todoist" ? t("Use an API token") : id === "github" ? t("Use an access token") : t("Use a key of your own")}</button>
+    {:else}
     <div
       class="progress"
       role="progressbar"
@@ -345,6 +427,10 @@ function focusOnMount(node: HTMLElement): void {
         </li>
       {/each}
     </ol>
+    {#if canChoose}
+      <button class="text-link" disabled={busy} onclick={() => choose(true)}>{t("Sign in without a key")}</button>
+    {/if}
+    {/if}
   </div>
 
   <aside>
@@ -362,11 +448,15 @@ function focusOnMount(node: HTMLElement): void {
         {#each service.trouble as trouble (trouble.problem)}<div><dt>{t(trouble.problem)}</dt><dd>{t(trouble.fix)}</dd></div>{/each}
       </dl>
     </section>
-    <button class="text-link" title={t("Opens in your browser")} onclick={() => help(service.help.topic)}>
-      {t(service.help.label)}
-    </button>
+    {#if !oneClick}
+      <!-- About making a key. -->
+      <button class="text-link" title={t("Opens in your browser")} onclick={() => help(service.help.topic)}>
+        {t(service.help.label)}
+      </button>
+    {/if}
   </aside>
 </div>
+{/if}
 
 {#if success}
   <div class="success">
@@ -483,6 +573,36 @@ function focusOnMount(node: HTMLElement): void {
   .ways button[aria-checked="true"] {
     background: var(--field);
     color: var(--text);
+  }
+  .one-click {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+    padding: 20px;
+    border-radius: 16px;
+    background: var(--card);
+    line-height: 1.5;
+    color: var(--text-soft);
+  }
+  .code {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .waiting {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .guide > .text-link {
+    align-self: flex-start;
+    font-size: 14px;
   }
   .link-form > input {
     flex: none;

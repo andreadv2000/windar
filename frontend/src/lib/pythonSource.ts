@@ -119,12 +119,15 @@ interface PyApi {
   disconnect_claude(): Promise<void>;
   pick_photo(): Promise<PickedPhoto | null>;
   read_photo(photoId: string): Promise<PhotoReading>;
-  connect_google(another: boolean): Promise<unknown>;
+  connect_google(another: boolean, oneClick: boolean): Promise<unknown>;
   connect_microsoft(clientId: string): Promise<unknown>;
   connect_icloud(appleId: string, password: string): Promise<unknown>;
   sign_in_again(accountId: string): Promise<unknown>;
   connect_todoist(token: string): Promise<unknown>;
   connect_github(token: string): Promise<unknown>;
+  start_github_sign_in(): Promise<{ code: string }>;
+  finish_github_sign_in(): Promise<unknown>;
+  choose_github_repositories(): Promise<void>;
   disconnect_github(): Promise<void>;
   github_repositories(): Promise<ShowOption[]>;
   forget_shown(keys: string[]): Promise<void>;
@@ -401,8 +404,8 @@ export class PythonSource implements DataSource {
     read: (photoId) => call((api) => api.read_photo(photoId)),
   };
 
-  async connectGoogle(another: boolean): Promise<void> {
-    await call((api) => api.connect_google(another));
+  async connectGoogle(another: boolean, oneClick: boolean): Promise<void> {
+    await call((api) => api.connect_google(another, oneClick));
   }
 
   async connectMicrosoft(clientId: string): Promise<void> {
@@ -423,6 +426,18 @@ export class PythonSource implements DataSource {
 
   async connectGitHub(token: string): Promise<void> {
     await call((api) => api.connect_github(token));
+  }
+
+  async startGitHubSignIn(): Promise<string> {
+    return (await call((api) => api.start_github_sign_in())).code;
+  }
+
+  async finishGitHubSignIn(): Promise<void> {
+    await call((api) => api.finish_github_sign_in());
+  }
+
+  async chooseGitHubRepositories(): Promise<void> {
+    await call((api) => api.choose_github_repositories());
   }
 
   async disconnectGitHub(): Promise<void> {

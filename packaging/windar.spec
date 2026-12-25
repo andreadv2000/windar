@@ -8,6 +8,9 @@ from PyInstaller.utils.hooks import collect_submodules
 ROOT = Path(SPECPATH).parent
 BUILD = ROOT / "build" / "packaging"
 
+# Windar's own keys, for signing in with one click (docs/development.md). Optional.
+app_keys = ROOT / "src" / "wincal" / "app_keys.json"
+
 hidden = [
     "pystray._win32",
     *collect_submodules("windows_toasts"),
@@ -21,6 +24,7 @@ a = Analysis(
     datas=[
         (str(ROOT / "frontend" / "dist" / "index.html"), "ui"),
         (str(ROOT / "src" / "wincal" / "icons"), "wincal/icons"),
+        *([(str(app_keys), "wincal")] if app_keys.is_file() else []),
     ],
     hiddenimports=hidden,
     hookspath=[str(ROOT / "packaging" / "hooks")],
